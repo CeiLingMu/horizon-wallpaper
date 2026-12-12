@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Horizon</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="idle">
+  <div class="scene" aria-hidden="true"><img id="landscape" src="assets/horizon.png" alt=""></div>
+  <div class="shade"></div>
+  <div class="hud-frame">
+  <main>
+    <header>
+      <div class="brand">
+        <i class="logo" aria-hidden="true"><b></b><b></b><b></b><b></b></i><strong data-setting="brandtext">Codex</strong>
+        <span class="provider-plus" aria-hidden="true">+</span>
+        <svg class="ag-mark" viewBox="0 0 28 24" role="img" aria-labelledby="ag-mark-title">
+          <title id="ag-mark-title">Antigravity · Waiting for first sync</title>
+          <defs><path id="ag-outline" d="M2 20C8 20 10 5 14 4s6 16 12 16" pathLength="100"/></defs>
+          <use class="ag-outline" href="#ag-outline"/>
+          <use class="ag-trace" href="#ag-outline"/>
+          <path class="ag-echo" d="M7 21c3-2 5-9 7-10s4 7 7 10"/>
+        </svg><strong id="provider-brand">Antigravity</strong>
+        <span class="divider"></span><span class="micro">DESKTOP<br>TELEMETRY</span>
+      </div>
+      <div class="clock"><div id="clock">--:--</div><div id="date" class="micro"></div></div>
+    </header>
+    <div class="lower">
+      <section class="hero">
+        <h1 data-setting="titletext">Horizon</h1>
+        <div class="caption"><span data-setting="subtitletext">MEGASTRUCTURE SERIES</span></div>
+      </section>
+      <div class="dashboard">
+        <section class="tasks">
+          <div class="heading"><h2 data-setting="taskslabel">TASKS</h2></div>
+          <div class="reading"><strong id="count">—</strong><span class="unit" id="task-unit">ACTIVE</span></div>
+          <div class="detail taskname" id="task">Waiting for local sync</div>
+        </section>
+        <section class="activity">
+          <div class="heading"><h2 data-setting="activitylabel">TOKEN USAGE</h2></div>
+          <div class="usage-chart"><div id="bars" role="img" aria-label="Daily input and output tokens over the last 30 local calendar days, ending today"></div><div class="chart-scale" aria-hidden="true"><span id="scale-max">--</span><span id="scale-mid">--</span><span>0</span></div></div>
+          <div class="axis"><span>30 DAYS</span><span id="tokens">— TOTAL TOKENS</span></div>
+          <div class="axis cost-line"><span>30-DAY API EST.</span><b id="cost-usd" role="img" aria-label="Waiting for local usage history"><span id="dollar-symbol" aria-hidden="true" hidden><span class="dollar-rotor">$</span></span><span id="cost-value">—</span></b></div>
+        </section>
+        <section class="quota">
+          <div class="heading"><h2 data-setting="quotalabel">QUOTA REMAINING</h2><span class="eng" id="plan">LIMITS</span></div>
+          <div id="windows"><div class="missing">Waiting for quota data</div></div>
+          <div id="qnote"></div>
+        </section>
+        <section class="ag-today">
+          <div class="heading"><h2 id="ag-period">TODAY</h2></div>
+          <div class="reading"><strong id="ag-count">—</strong></div>
+          <div class="detail" id="ag-unit">Antigravity tokens</div>
+        </section>
+        <section class="ag-activity">
+          <div class="heading"><h2 id="ag-heading">ANTIGRAVITY USAGE</h2></div>
+          <div class="usage-chart"><div id="ag-bars" role="img" aria-label="Antigravity tokens over the last 30 local calendar days"></div><div class="chart-scale" aria-hidden="true"><span id="ag-scale-max">--</span><span id="ag-scale-mid">--</span><span>0</span></div></div>
+          <div class="axis"><span>30 DAYS</span><span id="ag-tokens"></span></div>
+        </section>
+        <aside class="dock" aria-label="Desktop pet area"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><span data-setting="petlabel">PET DOCK</span></aside>
+      </div>
+      <footer><span class="connection"><i id="led"></i><b id="status">Waiting for sync</b><span class="slash">/</span> LOCAL SYNC</span><div class="ticks"></div><span id="synctime">--:--:--</span></footer>
+    </div>
+  </main>
+  <p id="image-error" role="status" hidden></p>
+  </div>
+  <script src="wallpaper.js"></script>
+</body>
+</html>

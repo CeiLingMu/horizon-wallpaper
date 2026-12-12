@@ -1,0 +1,416 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const time = d => pad(d.getHours()) + ":" + pad(d.getMinutes());
+const days = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
+const photo = $("landscape");
+const original = photo.getAttribute("src");
+let parallax = true, strength = 10, paused = false, snapshot = null, loading = false;
+let frame = 0, mouseX = 0, mouseY = 0;
+let customZone = false, utcMinutes = 0;
+let syncSeconds = 5, quotaMinutes = 5, idleMinutes = 10, offlineSeconds = 35;
+let refreshTimer, refreshMs, receivedTiming = false, sendingTiming = false, appliedTiming = "";
+const editableLabels = document.querySelectorAll("[data-setting]");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const hudFrame = document.querySelector(".hud-frame");
+const scene = document.querySelector(".scene");
+let cloneFit = true, fullImage = false, layoutKey = "";
+
+function fitDisplay() {
+  const w = innerWidth, h = innerHeight;
+  if (!w || !h) return;
+  const areas = snapshot?.displayAreas || [];
+  const key = JSON.stringify([w,h,areas,cloneFit,fullImage]);
+  if (layoutKey === key) return;
+  layoutKey = key;
+  let left = 0, top = 0, right = w, bottom = h;
+  let imageLeft = 0, imageTop = 0;
+  for (const [sw, sh, wl, wt, wr, wb] of areas) {
+    if (!(sw > 0 && sh > 0 && wr > wl && wb > wt)) continue;
+    if (!cloneFit && Math.abs(sw / sh / (w / h) - 1) > .015) continue;
+    // Map each monitor's center crop and Windows work area onto the rendered canvas.
+    const cover = Math.max(sw / w, sh / h);
+    const x = (w - sw / cover) / 2, y = (h - sh / cover) / 2;
+    imageLeft = Math.max(imageLeft, x);
+    imageTop = Math.max(imageTop, y);
+    left = Math.max(left, x + wl / cover);
+    top = Math.max(top, y + wt / cover);
+    right = Math.min(right, x + wr / cover);
+    bottom = Math.min(bottom, y + wb / cover);
+  }
+  const width = Math.max(1, right - left), height = Math.max(1, bottom - top);
+  const scale = Math.min(1, width / 560, height / 485);
+  Object.assign(hudFrame.style, {left:left+"px", top:top+"px", width:width/scale+"px",
+    height:height/scale+"px", transform:"scale("+scale+")"});
+  scene.style.inset = fullImage ? imageTop+"px "+imageLeft+"px" : "0";
+  scene.classList.toggle("full-image", fullImage);
+}
+function move() {
+  frame = 0;
+  const amount = parallax && !reducedMotion.matches ? strength : 0;
+  photo.style.setProperty("--zoom", 1 + 2 * (amount + (amount ? 2 : 0)) / Math.min(innerWidth, innerHeight));
+  photo.style.setProperty("--x", (amount * mouseX) + "px");
+  photo.style.setProperty("--y", (amount * mouseY) + "px");
+}
+function point(x, y) {
+  mouseX = x; mouseY = y;
+  if (!frame && !paused) frame = requestAnimationFrame(move);
+}
+window.addEventListener("mousemove", e => {
+  if (parallax) point(2 * e.clientX / innerWidth - 1, 2 * e.clientY / innerHeight - 1);
+});
+document.addEventListener("mouseleave", () => point(0, 0));
+window.addEventListener("resize", () => { fitDisplay(); move(); });
+reducedMotion.addEventListener?.("change", move);
+let requestedImage = "", imageGeneration = 0, currentBlob = "", failedWith = null;
+function imageUrl(value) {
+  const path = value.replace(/\\/g, "/");
+  if (/^file:/i.test(path)) return new URL(path);
+  const encodePath = text => text.split("/").map(encodeURIComponent).join("/");
+  if (/^[A-Za-z]:\//.test(path)) return new URL("file:///" + path.slice(0, 2) + encodePath(path.slice(2)));
+  const encoded = encodePath(path);
+  return new URL(path.startsWith("//") ? "file:" + encoded : encoded, location.href);
+}
+function preloadImage(url) {
+  return new Promise((resolve, reject) => {
+    const probe = new Image();
+    probe.onload = resolve;
+    probe.onerror = reject;
+    probe.src = url;
+  });
+}
+async function setBackground(value) {
+  requestedImage = value || "";
+  const generation = ++imageGeneration;
+  failedWith = null;
+  const notice = $("image-error");
+  notice.hidden = true;
+  let source = original, blob = "", control;
+  try {
+    if (value) {
+      const url = imageUrl(value);
+      source = url.href;
+      try {
+        await preloadImage(source);
+      } catch {
+        if (generation !== imageGeneration) return;
+        control = snapshot?.timingControl;
+        if (!control || url.protocol !== "file:" || url.hostname) throw new Error();
+        const filename = decodeURIComponent(url.pathname).replace(/^\/([A-Za-z]:\/)/, "$1");
+        const response = await fetch("http://127.0.0.1:" + control.port + "/" + encodeURIComponent(control.token) + "/image", {
+          method:"POST", body:JSON.stringify(filename), credentials:"omit", referrerPolicy:"no-referrer"
+        });
+        if (!response.ok) throw new Error();
+        blob = URL.createObjectURL(await response.blob());
+        source = blob;
+        await preloadImage(source);
+      }
+    }
+    if (generation !== imageGeneration) return;
+    photo.src = source;
+    if (currentBlob) URL.revokeObjectURL(currentBlob);
+    currentBlob = blob;
+    blob = "";
+  } catch {
+    if (generation === imageGeneration) {
+      failedWith = control?.token || "";
+      notice.textContent = "Background could not be opened. Check the image is available locally and the Horizon sync helper is running.";
+      notice.hidden = false;
+    }
+  } finally {
+    if (blob) URL.revokeObjectURL(blob);
+  }
+}
+function intervalValue(setting, fallback, min, max) {
+  const value = Number(setting?.value);
+  return Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
+}
+async function sendTiming() {
+  const control = snapshot?.timingControl;
+  if (!receivedTiming || sendingTiming || !control) return;
+  const body = JSON.stringify({syncSeconds, quotaMinutes});
+  const key = control.token + body;
+  if (key === appliedTiming) return;
+  sendingTiming = true;
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 3000);
+  try {
+    const response = await fetch("http://127.0.0.1:" + Number(control.port) + "/" + encodeURIComponent(control.token), {
+      method: "POST", body, signal: abort.signal, credentials: "omit", referrerPolicy: "no-referrer"
+    });
+    if (response.ok) appliedTiming = key;
+  } catch {
+    // A restarted helper advertises a fresh endpoint in the next snapshot.
+  } finally {
+    clearTimeout(timeout);
+    sendingTiming = false;
+  }
+  if (appliedTiming === key && (control.token !== snapshot?.timingControl?.token ||
+      body !== JSON.stringify({syncSeconds, quotaMinutes}))) sendTiming();
+}
+window.wallpaperPropertyListener = {
+  applyUserProperties(p) {
+    if (p.clonefit) cloneFit = String(p.clonefit.value) === "true";
+    if (p.fullimage) fullImage = String(p.fullimage.value) === "true";
+    if (p.clonefit || p.fullimage) fitDisplay();
+    if (p.backgroundimage) setBackground(p.backgroundimage.value);
+    if (p.parallax) parallax = p.parallax.value === true || p.parallax.value === "true";
+    if (p.strength) strength = Math.max(0, Math.min(30, Number(p.strength.value) || 0));
+    if (p.petguides) document.querySelector(".dock").style.visibility = String(p.petguides.value) === "true" ? "visible" : "hidden";
+    for (const label of editableLabels) {
+      const setting = p[label.dataset.setting];
+      if (!setting) continue;
+      label.textContent = String(setting.value ?? "").trim();
+      label.title = label.textContent;
+    }
+    document.querySelector(".caption").hidden = !document.querySelector("[data-setting=subtitletext]").textContent;
+    if (p.showclock) document.querySelector(".clock").hidden = String(p.showclock.value) !== "true";
+    if (p.customzone) customZone = String(p.customzone.value) === "true";
+    if (p.utcminutes) utcMinutes = Math.min(840, Math.max(-720, Math.round(Number(p.utcminutes.value) || 0)));
+    if (p.showclock || p.customzone || p.utcminutes) updateClock(new Date());
+    if (p.syncseconds || p.quotaminutes) {
+      const nextSync = intervalValue(p.syncseconds, syncSeconds, 2, 60);
+      quotaMinutes = intervalValue(p.quotaminutes, quotaMinutes, 1, 60);
+      if (nextSync !== syncSeconds) {
+        syncSeconds = nextSync;
+        scheduleReads();
+        refresh();
+      }
+      receivedTiming = true;
+      sendTiming();
+    }
+    idleMinutes = intervalValue(p.idleminutes, idleMinutes, 1, 120);
+    offlineSeconds = intervalValue(p.offlineseconds, offlineSeconds, 5, 300);
+    if (p.idleminutes || p.offlineseconds || p.syncseconds) tick();
+    move();
+  },
+  setPaused(value) {
+    paused = value;
+    document.body.classList.toggle("paused", value);
+    if (!value) { move(); refresh(); tick(); }
+  }
+};
+function refresh() {
+  if (paused || loading) return;
+  loading = true;
+  const script = document.createElement("script");
+  script.onload = script.onerror = () => { loading = false; script.remove(); };
+  script.src = "status.js?t=" + Date.now();
+  document.head.appendChild(script);
+}
+function scheduleReads() {
+  const delay = 1000 * (snapshot?.codexAvailable && document.body.classList.contains("live") ?
+    syncSeconds : Math.min(syncSeconds, 2));
+  if (delay !== refreshMs) {
+    clearInterval(refreshTimer);
+    refreshMs = delay;
+    refreshTimer = setInterval(refresh, delay);
+  }
+}
+window.redshiftUpdate = data => {
+  if (data && Number.isFinite(data.at)) snapshot = data;
+  if (failedWith !== null && snapshot?.timingControl && failedWith !== snapshot.timingControl.token) setBackground(requestedImage);
+  fitDisplay();
+  sendTiming();
+  tick();
+};
+function change(id, value, animate = false) {
+  const el = $(id);
+  if (el.textContent === value) return;
+  el.textContent = value;
+  if (animate) { el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); }
+}
+function makeBars(id) {
+  return Array.from({length:30}, () => $(id).appendChild(document.createElement("i")));
+}
+const barNodes = makeBars("bars");
+const agBarNodes = makeBars("ag-bars");
+function plot(usage, nodes = barNodes, prefix = "", unit = "tokens") {
+  const peak = Math.max(0, ...usage.map(day => Number(day[unit]) || 0));
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, peak)));
+  const top = peak > 0 ? ([1, 2, 5, 10].find(n => n * magnitude >= peak) || 10) * magnitude : 0;
+  const compact = value => {
+    const unit = value >= 1e9 ? [1e9, "B"] : value >= 1e6 ? [1e6, "M"] : value >= 1e3 ? [1e3, "K"] : [1, ""];
+    return Number((value / unit[0]).toFixed(2)) + unit[1];
+  };
+  change(prefix + "scale-max", top ? compact(top) : "--");
+  change(prefix + "scale-mid", top ? compact(top / 2) : "--");
+  nodes.forEach((bar, n) => {
+    const day = usage[n];
+    const value = day?.[unit] || 0;
+    bar.style.height = value ? Math.min(100, value / Math.max(1, top) * 100) + "%" : "2px";
+    bar.style.opacity = value ? ".95" : ".28";
+    bar.title = day ? day.date + " · " + value.toLocaleString("en") + " " + unit : "Daily usage unavailable";
+    if (day && unit === "tokens" && day.tokens == null && day.responses > 0) {
+      bar.title = day.date + " · Token count unavailable";
+    }
+  });
+}
+function windowLabel(minutes, slot) {
+  if (!(minutes > 0)) return slot === "primary" ? "Primary" : "Secondary";
+  if (minutes === 10080) return "Weekly";
+  const [size, unit] = minutes % 1440 === 0 ? [1440, "Day"] :
+    minutes % 60 === 0 ? [60, "Hour"] : [1, "Minute"];
+  const count = minutes / size;
+  return count + " " + unit + (count === 1 ? "" : "s");
+}
+function resetText(epoch, now) {
+  if (!epoch) return "Reset time unknown";
+  if (epoch <= now) return "Last reported · reset passed";
+  const d = new Date(epoch * 1000);
+  return "Resets " + pad(d.getMonth()+1) + "/" + pad(d.getDate()) + " " + time(d);
+}
+function ring(radius, style) {
+  const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  circle.setAttribute("cx", "50");
+  circle.setAttribute("cy", "50");
+  circle.setAttribute("r", radius);
+  circle.setAttribute("pathLength", "100");
+  circle.setAttribute("class", style);
+  return circle;
+}
+let quotaKey = "";
+function quotas(groups, now, source, observed) {
+  const page = groups.length ? Math.floor(now / 10) % groups.length : 0;
+  const group = groups[page];
+  const key = JSON.stringify([group, page, groups.length, source, observed, group?.windows.map(w => !!w.reset && w.reset <= now)]);
+  if (key === quotaKey) return;
+  quotaKey = key;
+  const plan = [group?.plan, group?.name, groups.length > 1 ? (page+1) + "/" + groups.length : ""].filter(Boolean).join(" · ").toUpperCase();
+  change("plan", plan || "LIMITS");
+  $("plan").title = plan;
+  const area = $("windows");
+  const priorArcs = new Map(Array.from(area.querySelectorAll(".dial-arc"), arc =>
+    [arc.dataset.window, arc.getAttribute("stroke-dasharray")]));
+  area.replaceChildren();
+  if (!group?.windows.length) {
+    const msg = document.createElement("div"); msg.className = "missing";
+    msg.textContent = group?.credits || (snapshot ? "Quota unavailable" : "Waiting for quota data");
+    area.appendChild(msg); return;
+  }
+  const dial = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  dial.setAttribute("viewBox", "0 0 100 100");
+  dial.setAttribute("class", "quota-dial");
+  dial.setAttribute("aria-hidden", "true");
+  dial.appendChild(ring(48, "dial-scale"));
+  dial.appendChild(ring(48, "dial-orbit"));
+  const legend = document.createElement("div");
+  legend.className = "quota-legend";
+  area.append(dial, legend);
+  const windows = [...group.windows].sort((a, b) => (a.minutes || Infinity) - (b.minutes || Infinity));
+  windows.forEach((w, i) => {
+    const radius = 39 - i * 12;
+    dial.appendChild(ring(radius, "dial-track"));
+    const arc = ring(radius, "dial-arc");
+    arc.dataset.window = [group.name, w.slot, w.minutes].join("/");
+    const before = priorArcs.get(arc.dataset.window) || "0 100";
+    const after = w.left + " 100";
+    arc.setAttribute("stroke-dasharray", after);
+    if (before !== after) {
+      arc.style.setProperty("--arc-from", before);
+      arc.classList.add("sweep");
+    }
+    dial.appendChild(arc);
+    const item = document.createElement("div");
+    item.className = "window";
+    item.innerHTML = '<div class="qhead"><span></span><b></b></div><div class="reset"></div>';
+    const prefix = windows.length === 1 ? "" : i === 0 ? "Outer · " : "Inner · ";
+    item.querySelector("span").textContent = prefix + windowLabel(w.minutes, w.slot);
+    item.querySelector("b").textContent = Number(w.left.toFixed(1)) + "%";
+    item.querySelector(".reset").textContent = resetText(w.reset, now);
+    item.title = (source || "") + (observed ? " · " + new Date(observed * 1000).toLocaleString("en-US") : "");
+    legend.appendChild(item);
+  });
+}
+function updateClock(date) {
+  if (customZone) {
+    const shifted = new Date(date.getTime() + utcMinutes * 60000);
+    const iso = shifted.toISOString();
+    change("clock", iso.slice(11, 16), true);
+    change("date", iso.slice(0, 10).replace(/-/g, ".") + "  /  " + days[shifted.getUTCDay()]);
+  } else {
+    change("clock", time(date), true);
+    change("date", date.getFullYear() + "." + pad(date.getMonth()+1) + "." + pad(date.getDate()) + "  /  " + days[date.getDay()]);
+  }
+}
+function recent(at, now, seconds) {
+  return Number.isFinite(at) && at > 0 && at <= now + 5 && now - at < seconds;
+}
+function showAntigravity(ag, date) {
+  const days = ag.dailyUsage;
+  const today = days[days.length - 1];
+  const localDay = date.getFullYear() + "-" + pad(date.getMonth()+1) + "-" + pad(date.getDate());
+  change("ag-period", today.date === localDay ? "TODAY" : today.date);
+  const unit = Number.isSafeInteger(today.tokens) ? "tokens" : "responses";
+  const amount = today[unit];
+  change("ag-unit", "Antigravity " + unit);
+  change("ag-count", Intl.NumberFormat("en", {notation:"compact",maximumFractionDigits:1}).format(amount));
+  $("ag-count").title = amount.toLocaleString("en") + " " + unit;
+  change("ag-heading", unit === "tokens" ? "ANTIGRAVITY TOKEN USAGE" : "ANTIGRAVITY RESPONSES");
+  $("ag-bars").setAttribute("aria-label", "Antigravity " + unit + " over the last 30 local calendar days");
+  plot(days, agBarNodes, "ag-", unit);
+  const total = unit === "tokens" ? ag.totalTokens : ag.totalResponses;
+  change("ag-tokens", total.toLocaleString("en") + " RECORDED " + unit.toUpperCase());
+}
+function tick() {
+  if (paused) return;
+  const date = new Date(), now = Math.floor(date.getTime() / 1000);
+  updateClock(date);
+  const heartbeatGrace = Math.max(offlineSeconds, 2 * Math.max(syncSeconds, snapshot?.syncSeconds || 0) + 5);
+  const live = recent(snapshot?.at, now, heartbeatGrace);
+  const available = !!(snapshot?.codexReadAt || snapshot?.codexAt || snapshot?.quotaAt || Number.isSafeInteger(snapshot?.totalTokens));
+  const ag = snapshot?.antigravity?.dailyUsage?.length && Number.isSafeInteger(snapshot.antigravity.totalResponses) ? snapshot.antigravity : null;
+  const mode = available ? (ag ? "both" : "codex") : (ag ? "antigravity" : "idle");
+  document.body.dataset.mode = mode;
+  document.body.classList.toggle("live", live);
+  scheduleReads();
+  const codexQuiet = available && (!live || snapshot.codexAvailable === false ||
+    !recent(snapshot.codexAt || snapshot.quotaAt || snapshot.codexReadAt, now, idleMinutes * 60));
+  const agQuiet = ag && (!live || snapshot.agAvailable === false || !recent(ag.observedAt, now, idleMinutes * 60));
+  document.body.classList.toggle("codex-quiet", !!codexQuiet);
+  document.body.classList.toggle("ag-quiet", !!agQuiet);
+  change("status", (!live || (codexQuiet || !available) && (agQuiet || !ag)) ? "Last known" :
+    codexQuiet || agQuiet ? "Live + last known" : "Connected");
+  const activityLabel = (name, stamp, quiet) => name + (quiet ? " · Last known" : " · Connected") +
+    (stamp ? " · " + new Date(stamp * 1000).toLocaleString("en-US") : "");
+  if (available) document.querySelector("[data-setting=brandtext]").title =
+    activityLabel("Codex", snapshot.codexAt || snapshot.quotaAt || snapshot.codexReadAt, codexQuiet);
+  if (ag) {
+    $("provider-brand").title = activityLabel("Antigravity", ag.observedAt, agQuiet);
+    showAntigravity(ag, date);
+  }
+  change("ag-mark-title", ag ? $("provider-brand").title : "Antigravity · Waiting for first sync");
+  if (mode === "idle") return;
+  const tasks = available && Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
+  change("task-unit", codexQuiet ? "LAST SEEN" : "ACTIVE");
+  change("count", available ? pad(tasks.length) : "—", true);
+  const page = tasks.length ? Math.floor(now / 5) % tasks.length : 0;
+  change("task", tasks.length ? (tasks.length > 1 ? (page+1) + "/" + tasks.length + " · " : "") + tasks[page] :
+    available ? "No active tasks" : "Waiting for local data", true);
+  $("task").title = tasks.join("\n");
+  plot(Array.isArray(snapshot.dailyUsage) ? snapshot.dailyUsage : []);
+  const total = Number.isSafeInteger(snapshot.totalTokens) ? snapshot.totalTokens.toLocaleString("en-US") : "—";
+  change("tokens", total + " TOTAL TOKENS");
+  $("tokens").title = "Cumulative local Codex usage, including archived threads";
+  const cost = snapshot.thirtyDayCost;
+  const hasPrice = Number.isFinite(cost?.usd) && (cost.priced > 0 || cost.freeReviews > 0 || cost.skipped === 0);
+  const dollars = hasPrice ? cost.usd.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}) : "—";
+  const value = cost?.skipped ? (hasPrice ? dollars + " · PARTIAL" : "UNPRICED") : dollars;
+  $("dollar-symbol").hidden = !hasPrice;
+  change("cost-value", value);
+  $("cost-usd").setAttribute("aria-label", hasPrice ? "USD " + value : value);
+  $("cost-usd").title = cost ? "Standard API token estimate · 30 local dates through " + cost.through +
+    " · " + cost.priced + " priced responses" + (cost.freeReviews ? " · " + cost.freeReviews +
+    " free ChatGPT safety reviews ($0)" : "") + (cost.skipped ? " · " + cost.skipped +
+    " excluded (model or usage details): " + cost.missingModels.join(", ") : "") : "Waiting for local usage history";
+  const observed = snapshot?.quotaAt || 0;
+  const cached = snapshot?.quotaSource === "Session snapshot" || codexQuiet;
+  quotas(snapshot?.groups || [], now, snapshot?.quotaSource, observed);
+  const footer = snapshot ? new Date(snapshot.at*1000) : null;
+  change("synctime", footer ? time(footer) + ":" + pad(footer.getSeconds()) : "--:--:--");
+  $("synctime").title = footer ? "Last local sync · " + footer.toLocaleString("en-US") : "Last local sync";
+  const note = $("qnote");
+  if (note) note.textContent = observed && cached ? "Snapshot " + new Date(observed*1000).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
+}
+fitDisplay(); move(); tick(); refresh();
+setInterval(tick, 1000);

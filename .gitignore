@@ -1,0 +1,8 @@
+**/status.js
+**/status.tmp
+__pycache__/
+*.py[cod]
+.codex-attachments/
+.env
+*.zip
+*.log

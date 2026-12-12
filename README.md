@@ -1,0 +1,75 @@
+# Horizon
+
+Horizon brings Codex and Antigravity desktop activity to Wallpaper Engine on Windows. A ringed planet sits above a layered mountain range. As local readings arrive, the wallpaper adds daily usage charts, quota rings and a 30-day Codex cost estimate. A corner can be reserved for your own desktop pet.
+
+![Horizon with illustrative Codex activity and quota readings](Horizon/preview.jpg)
+
+The preview uses synthetic data. A fresh installation starts with the landscape and clock.
+
+## Install
+
+1. Extract the full package into a writable folder that you plan to keep. The Windows installer uses Python 3.8 or later.
+2. Run `Install.cmd` to install or update the wallpaper, start sync now and register Horizon Sync for this user's Windows sign-in. If you move the extracted folder, run the installer again from its new location.
+3. Select **Horizon** in Wallpaper Engine. Use its properties to choose a background, adjust mouse parallax or hide the pet dock guides. Clear the image selection to restore the bundled illustration.
+
+## Wallpaper settings
+
+Select **Horizon** in the Installed tab and edit its properties in the right-hand panel. Text changes appear immediately. **Title**, **Subtitle**, **Brand name**, the three section headings and **Pet dock label** accept custom text. Clear a field to hide its text. **Background image** opens the file picker. Turn **Mouse parallax** off for a stationary background.
+
+The clock uses system time by default. **Use custom UTC offset** switches the header clock and date to a fixed UTC offset in minutes (for example, 330 for UTC+05:30). Turn it off to return to local time. **Show clock and date** controls visibility. Quota resets and sync timestamps always use local time.
+
+### Multiple monitors
+
+**Fit overlay to cloned displays** is enabled by default. While the sync helper runs, it reads the active Windows displays and their taskbar margins. Horizon keeps the clock, charts and pet dock inside the common visible area for centered clones and rearranges them on narrow screens. If each monitor is assigned Horizon independently, or only some monitors are in a clone group, turn this option off for a layout based on each wallpaper viewport.
+
+The bundled illustration is a 3840 × 2160 PNG. If the Wallpaper Engine renderer cannot open an external image directly, the running Horizon sync helper loads the selected local PNG, JPEG, WebP, GIF or BMP at its original resolution. The background fills the canvas by default. Enable **Show entire background image** to keep the full image visible on cloned displays. This can add borders and holds the image still.
+
+### Timing controls
+
+| Property | Range | Default |
+| --- | --- | --- |
+| Local sync interval (seconds) | 2–60 | 5 |
+| Codex quota refresh (minutes) | 1–60 | 5 |
+| Mark usage inactive after (minutes) | 1–120 | 10 |
+| Mark sync offline after (seconds) | 5–300 | 35 |
+
+Local sync changes both collection and display refresh. Quota refresh changes how often the companion queries the Codex account. Wallpaper Engine saves these properties. The wallpaper sends the two collector intervals to the companion over a loopback-only connection and resends them when the helper restarts. Multiple displays share the collector; the most recently applied collector settings take effect. Each wallpaper applies its own inactivity and offline indicators. The sync-loss timeout allows at least two local sync intervals plus five seconds for a delayed read.
+
+## Telemetry
+
+Horizon shows the landscape, title and clock until it has a usable sample. A readable Codex thread index, session activity or an account quota sample can bring up Codex. An Antigravity desktop usage sample brings up Antigravity. Each provider stays visible after its first sample. The local snapshot keeps the latest readings across wallpaper and helper restarts. Inactivity or a missed heartbeat changes the status to **Last known**. The marks, dial orbit and rotating dollar sign continue to animate while the last readings stay visible. Hover over a provider name to see its observation time. Fresh data updates its panel automatically.
+
+While waiting for Codex, the wallpaper checks the local snapshot every two seconds at most, and the helper checks for local data at the same cadence between scans. A failed Codex quota request is retried after ten seconds. Successful queries use the configured quota interval.
+
+### Antigravity desktop App
+
+The header mark appears with the Antigravity name. A white highlight travels along its stationary outline, tracing more slowly when the wallpaper shows historical data. Hover over the mark for its status.
+
+Use the desktop App normally. Horizon reads its local conversation transcripts under `~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`. A new planner response activates the Antigravity row. When the App records token counters, Horizon shows today's recorded tokens, the 30-day chart and the recorded total. When today's records lack token counters, the panel displays response counts with their own unit. The App's account quota can be viewed in **Settings → Models**. [Desktop transcript location](https://antigravity.google/docs/hooks) · [App settings](https://antigravity.google/docs/settings)
+
+### Codex
+
+- **Tasks** counts active local Codex turns and cycles through their names. For a Chinese task title, the wallpaper shows the project name and a short session ID. An unfinished turn with no activity for 30 minutes drops out of the count until activity resumes.
+- **Token usage** shows the cumulative input and output tokens recorded in the local Codex thread index, including archived threads. The chart shows daily input and output tokens for the last 30 local calendar days, including archived session logs. Today is on the right. Hover over a bar to see its date and exact token count. The cumulative readout shows a dash if the index is unavailable.
+- **Quota remaining** shows the windows reported by the account, with reset times in local time. With five-hour and weekly quotas, the shorter window is the outer ring. The white arc shows the percentage remaining. Separate model quotas rotate every ten seconds.
+- **30-day API est.** values local Codex responses from today and the preceding 29 local dates at standard API text-token rates. It separates cached and uncached input, counts output including reasoning once, and applies long-context rates per request. This USD estimate excludes subscription fees, tools and service-tier adjustments. **PARTIAL** means some responses could not be priced, for example because the model or cache-write retention tier was unavailable. If a response precedes its model metadata, Horizon reconciles it by turn ID. Hover over the amount for coverage, including confirmed ChatGPT auto-review safety checks at $0. [ChatGPT rate card](https://help.openai.com/en/articles/20001415-chatgpt-rate-card-enterprise-token-based-pricing) The helper ships with rates checked on 2026-12-02. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
+- Account quota is checked at the configured interval (five minutes by default). If the account query is unavailable, the latest usage snapshot carries a timestamp. After a reset passes, the dial keeps the last reported percentage and labels it **Last reported · reset passed** until a fresh reading arrives.
+- The sync helper reads the local Codex session folder and creates a display summary in `status.js`. The source distribution excludes runtime snapshots.
+
+## Privacy and redistribution
+
+The Python helper reads local activity and uses the signed-in Codex app server to request account quotas. Wallpaper settings go to a token-protected loopback listener. The generated `status.js` may contain task names, usage, monitor geometry and a temporary control token. Keep that file private. To redistribute a clean copy, use `git archive HEAD` from the repository.
+
+The MIT license covers the source, the bundled artwork and its preview. The artwork is generated from geometric primitives and seeded noise. To regenerate it, install NumPy and Pillow in a development environment and run `python art/render.py`. The wallpaper and its sync helper run without either library. Product names identify supported third-party applications.
+
+## Start and stop sync
+
+`Install.cmd` creates or updates **Horizon Sync** in the current user's Startup folder. Run `Stop-Sync.cmd` to stop the current helper and `Start-Sync.cmd` to resume it. To disable future automatic starts, open `shell:startup` and remove the **Horizon Sync** shortcut.
+
+For a manual installation, copy the whole `Horizon` folder into `wallpaper_engine/projects/myprojects/`. Run these commands from the extracted package, substituting the installed project path.
+
+```bat
+Stop-Sync.cmd
+timeout /t 6
+Start-Sync.cmd --project "D:\SteamLibrary\steamapps\common\wallpaper_engine\projects\myprojects\Horizon"
+```
