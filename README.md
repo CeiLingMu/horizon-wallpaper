@@ -47,6 +47,10 @@ The header mark appears with the Antigravity name. A white highlight travels alo
 
 Use the desktop App normally. Horizon reads its local conversation transcripts under `~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`. A new planner response activates the Antigravity row. When the App records token counters, Horizon shows today's recorded tokens, the 30-day chart and the recorded total. When today's records lack token counters, the panel displays response counts with their own unit. The App's account quota can be viewed in **Settings → Models**. [Desktop transcript location](https://antigravity.google/docs/hooks) · [App settings](https://antigravity.google/docs/settings)
 
+**30-day API est.** below the Antigravity chart covers local planner responses from today and the preceding 29 local dates. Horizon reads the compact transcript, falling back to `transcript_full.jsonl` if needed. Each step is counted once per conversation. The helper prices uncached input, cache reads and output separately using [Gemini](https://aistudio.google.com/docs/pricing), [Google Cloud](https://cloud.google.com/model-garden/pricing) and [Claude](https://platform.claude.com/docs/en/about-claude/pricing) standard text rates checked on 2026-12-18. Flash and Argon promotion dates use the local day of each response. Gemini 3.1 Pro pricing uses the combined prompt length including cache reads.
+
+Hover over the dollar amount for coverage. **PARTIAL** shows the subtotal of priced responses. **UNPRICED** means all responses lack a recognized model or complete token counters. The estimate excludes tools, cache storage, separate write fees and activity outside local planner responses. [Antigravity plan quotas and AI credits](https://antigravity.google/docs/plans/) follow separate rules.
+
 ### Codex
 
 - **Tasks** counts active local Codex turns and cycles through their names. For a Chinese task title, the wallpaper shows the project name and a short session ID. An unfinished turn with no activity for 30 minutes drops out of the count until activity resumes.

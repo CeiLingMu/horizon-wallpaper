@@ -336,6 +336,26 @@ function updateClock(date) {
 function recent(at, now, seconds) {
   return Number.isFinite(at) && at > 0 && at <= now + 5 && now - at < seconds;
 }
+function showCost(cost, prefix = "") {
+  const amount = $(prefix + "cost-usd");
+  const hasPrice = Number.isFinite(cost?.usd) && (cost.priced > 0 || cost.freeReviews > 0 || cost.skipped === 0);
+  const dollars = hasPrice ? cost.usd.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}) : "—";
+  const value = cost?.skipped ? (hasPrice ? dollars + " · PARTIAL" : "UNPRICED") : dollars;
+  $(prefix + "dollar-symbol").hidden = !hasPrice;
+  change(prefix + "cost-value", value);
+  amount.setAttribute("aria-label", hasPrice ? "USD " + value : value);
+  if (!cost) {
+    amount.title = "Waiting for local usage history";
+    return;
+  }
+  const covered = cost.priced + (cost.freeReviews || 0);
+  const total = covered + cost.skipped;
+  const notes = ["Standard API token estimate · 30 local dates through " + cost.through,
+    covered + " of " + total + " responses covered"];
+  if (cost.freeReviews) notes.push(cost.freeReviews + " free ChatGPT safety reviews ($0)");
+  if (cost.skipped) notes.push(cost.skipped + " excluded (model or usage details): " + cost.missingModels.join(", "));
+  amount.title = notes.join("\n");
+}
 function showAntigravity(ag, date) {
   const days = ag.dailyUsage;
   const today = days[days.length - 1];
@@ -351,6 +371,7 @@ function showAntigravity(ag, date) {
   plot(days, agBarNodes, "ag-", unit);
   const total = unit === "tokens" ? ag.totalTokens : ag.totalResponses;
   change("ag-tokens", total.toLocaleString("en") + " RECORDED " + unit.toUpperCase());
+  showCost(ag.thirtyDayCost, "ag-");
 }
 function tick() {
   if (paused) return;
@@ -392,17 +413,7 @@ function tick() {
   const total = Number.isSafeInteger(snapshot.totalTokens) ? snapshot.totalTokens.toLocaleString("en-US") : "—";
   change("tokens", total + " TOTAL TOKENS");
   $("tokens").title = "Cumulative local Codex usage, including archived threads";
-  const cost = snapshot.thirtyDayCost;
-  const hasPrice = Number.isFinite(cost?.usd) && (cost.priced > 0 || cost.freeReviews > 0 || cost.skipped === 0);
-  const dollars = hasPrice ? cost.usd.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2}) : "—";
-  const value = cost?.skipped ? (hasPrice ? dollars + " · PARTIAL" : "UNPRICED") : dollars;
-  $("dollar-symbol").hidden = !hasPrice;
-  change("cost-value", value);
-  $("cost-usd").setAttribute("aria-label", hasPrice ? "USD " + value : value);
-  $("cost-usd").title = cost ? "Standard API token estimate · 30 local dates through " + cost.through +
-    " · " + cost.priced + " priced responses" + (cost.freeReviews ? " · " + cost.freeReviews +
-    " free ChatGPT safety reviews ($0)" : "") + (cost.skipped ? " · " + cost.skipped +
-    " excluded (model or usage details): " + cost.missingModels.join(", ") : "") : "Waiting for local usage history";
+  showCost(snapshot.thirtyDayCost);
   const observed = snapshot?.quotaAt || 0;
   const cached = snapshot?.quotaSource === "Session snapshot" || codexQuiet;
   quotas(snapshot?.groups || [], now, snapshot?.quotaSource, observed);

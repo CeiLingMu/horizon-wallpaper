@@ -105,9 +105,9 @@ footer{gap:1.25cqw;margin-top:clamp(12px,2.6cqh,50px);font-size:clamp(8px,.56cqw
 .axis span:first-child{white-space:nowrap}
 #tokens,#ag-tokens{text-align:right;font-variant-numeric:tabular-nums}
 .cost-line{align-items:baseline;flex-wrap:wrap;border-top:1px solid #ffffff30;padding-top:.45em}
-#cost-usd{margin-left:auto;display:inline-flex;align-items:baseline;gap:.12em;white-space:nowrap;font:500 clamp(12px,.93cqw,26px)/1.1 var(--sans);font-variant-numeric:tabular-nums}
-#dollar-symbol{display:inline-block;width:.76em;text-align:center;font-weight:750;font-size:1.15em;perspective:5em}
-#dollar-symbol[hidden]{display:none}
+.cost-line b{margin-left:auto;display:inline-flex;align-items:baseline;gap:.12em;white-space:nowrap;font:500 clamp(12px,.93cqw,26px)/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.cost-line [aria-hidden]{display:inline-block;width:.76em;text-align:center;font-weight:750;font-size:1.15em;perspective:5em}
+.cost-line [hidden]{display:none}
 .dollar-rotor{display:block;position:relative;transform-style:preserve-3d;color:#a6a6af;text-shadow:none;animation:dollar-turn 3.2s linear infinite}
 .dollar-rotor::before,.dollar-rotor::after{content:"$";position:absolute;inset:0;color:white;backface-visibility:hidden;transform:translateZ(.08em)}
 .dollar-rotor::after{color:#e1e1e6;transform:rotateY(180deg) translateZ(.08em)}
