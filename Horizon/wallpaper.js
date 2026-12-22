@@ -64,6 +64,8 @@ window.addEventListener("resize", () => { fitDisplay(); move(); });
 reducedMotion.addEventListener?.("change", move);
 let requestedImage = "", imageGeneration = 0, currentBlob = "", failedWith = null;
 function imageUrl(value) {
+  // Wallpaper Engine can pass an encoded drive prefix, e.g. C%3A/Pictures/a%20b.png.
+  if (/^[a-z]%3a(?:[\/\\]|%2f|%5c)/i.test(value)) value = decodeURIComponent(value);
   const path = value.replace(/\\/g, "/");
   if (/^file:/i.test(path)) return new URL(path);
   const encodePath = text => text.split("/").map(encodeURIComponent).join("/");
