@@ -3,7 +3,27 @@
 Checked 2026-12-13 against https://developers.openai.com/api/docs/pricing
 and https://developers.openai.com/api/docs/guides/prompt-caching.
 """
+import math
 import re
+
+
+USAGE_PERIODS = (7, 14, 30)
+
+
+def period_costs(daily, through):
+    """Combine oldest-first daily summaries for instant, independent display changes."""
+    result = {}
+    for days in USAGE_PERIODS:
+        window = daily[-days:]
+        result[str(days)] = {
+            "usd": math.fsum(row["usd"] for row in window),
+            "priced": sum(row["priced"] for row in window),
+            "freeReviews": sum(row.get("freeReviews", 0) for row in window),
+            "skipped": sum(row["skipped"] for row in window),
+            "missingModels": sorted({name for row in window for name in row["missingModels"]}),
+            "through": through.isoformat(),
+        }
+    return result
 
 # Input, cached input, output. Long-context models use the published multipliers
 # above 272,000 input tokens (including cached input) for the whole request.

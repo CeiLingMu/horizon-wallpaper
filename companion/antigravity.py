@@ -6,6 +6,11 @@ import math
 from pathlib import Path
 import re
 
+if __package__:
+    from .pricing import USAGE_PERIODS, period_costs
+else:
+    from pricing import USAGE_PERIODS, period_costs
+
 
 # USD per million uncached input, cached input and output tokens (2026-12-18).
 # https://aistudio.google.com/docs/pricing
@@ -115,9 +120,8 @@ class AntigravityUsage:
     def snapshot(self, now):
         tokens, responses = Counter(), Counter()
         today = date.fromtimestamp(now)
-        days = [today - timedelta(days=n) for n in reversed(range(7))]
-        amounts, skipped = [], Counter()
-        priced = 0
+        days = [today - timedelta(days=n) for n in reversed(range(max(USAGE_PERIODS)))]
+        summaries = {day: {"usd": 0.0, "priced": 0, "skipped": 0, "missingModels": set()} for day in days}
         observed = 0
         keep = {}
         for folder in self.brain.glob("*/.system_generated/logs"):
@@ -137,17 +141,17 @@ class AntigravityUsage:
             tokens.update(counts)
             responses.update(replies)
             for day, (usd, count, missing) in costs.items():
-                if days[0] <= day <= today:
-                    amounts.append(usd)
-                    priced += count
-                    skipped.update(missing)
+                if day in summaries:
+                    summary = summaries[day]
+                    summary["usd"] += usd
+                    summary["priced"] += count
+                    summary["skipped"] += sum(missing.values())
+                    summary["missingModels"].update(missing)
         self.files = keep
         if not observed:
             return None
-        cost = {"usd": math.fsum(amounts), "priced": priced, "skipped": sum(skipped.values()),
-                "missingModels": sorted(skipped), "through": str(today)}
         return {"observedAt": observed, "totalTokens": sum(tokens.values()) if tokens else None,
-                "sevenDayCost": cost,
+                "costByDays": period_costs(list(summaries.values()), today),
                 "totalResponses": sum(responses.values()),
                 "dailyUsage": [{"date": str(day), "tokens": tokens.get(day), "responses": responses[day]}
                                for day in days]}

@@ -25,7 +25,15 @@
       "idleminutes": {"order": 16, "text": "Mark usage inactive after (minutes)", "type": "slider", "min": 1, "max": 120, "value": 10, "editable": true},
       "offlineseconds": {"order": 17, "text": "Mark sync offline after (seconds)", "type": "slider", "min": 5, "max": 300, "value": 35, "editable": true},
       "clonefit": {"order": 18, "text": "Fit overlay to cloned displays", "type": "bool", "value": true},
-      "fullimage": {"order": 19, "text": "Show entire background image", "type": "bool", "value": false}
+      "fullimage": {"order": 19, "text": "Show entire background image", "type": "bool", "value": false},
+      "usagedays": {
+        "order": 20, "text": "AI usage period", "type": "combo", "value": "7",
+        "options": [
+          {"value": "7", "label": "7 days"},
+          {"value": "14", "label": "14 days"},
+          {"value": "30", "label": "30 days"}
+        ]
+      }
     }
   }
 }

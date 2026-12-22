@@ -14,12 +14,12 @@ import threading
 import time
 import unicodedata
 if __package__:
-    from .pricing import estimate
+    from .pricing import USAGE_PERIODS, estimate, period_costs
     from .displays import display_areas
     from .antigravity import AntigravityUsage
     from .timing import Timing, start_control
 else:
-    from pricing import estimate
+    from pricing import USAGE_PERIODS, estimate, period_costs
     from displays import display_areas
     from antigravity import AntigravityUsage
     from timing import Timing, start_control
@@ -269,7 +269,7 @@ class Collector:
     def snapshot(self, account, quota_minutes=5):
         now = int(time.time())
         today = date.fromtimestamp(now).toordinal()
-        first_day = today - 6
+        first_day = today - max(USAGE_PERIODS) + 1
         midnight = datetime.combine(date.fromordinal(first_day), datetime.min.time()).timestamp()
         self.files, self.total_tokens = catalog()
         recent = []
@@ -324,17 +324,20 @@ class Collector:
             source = "Session snapshot"
         bars = [{"date": date.fromordinal(day).isoformat(), "tokens": sum(row[0] for row in events.values())}
                 for day, events in daily.items()]
-        responses = [row for events in daily.values() for row in events.values() if row[0] > 0]
-        priced = [usd for _, usd, _ in responses if usd is not None]
-        free_reviews = sum(1 for _, usd, model in responses if model == "codex-auto-review" and usd == 0)
-        cost = {"usd": math.fsum(priced), "priced": len(priced) - free_reviews, "freeReviews": free_reviews,
-                "skipped": len(responses) - len(priced),
-                "missingModels": sorted({model or "unknown model" for _, usd, model in responses if usd is None}),
-                "through": date.fromordinal(today).isoformat()}
+        costs = []
+        for events in daily.values():
+            responses = [row for row in events.values() if row[0] > 0]
+            priced = [usd for _, usd, _ in responses if usd is not None]
+            free_reviews = sum(1 for _, usd, model in responses if model == "codex-auto-review" and usd == 0)
+            costs.append({"usd": math.fsum(priced), "priced": len(priced) - free_reviews,
+                          "freeReviews": free_reviews, "skipped": len(responses) - len(priced),
+                          "missingModels": {model or "unknown model" for _, usd, model in responses if usd is None}})
+        readable = (HOME / "sessions").is_dir()
+        estimates = period_costs(costs, date.fromordinal(today)) if readable or any(daily.values()) else None
         codex_at = max((s.observed for s in keep.values()), default=0)
-        return {"at": now, "readable": (HOME / "sessions").is_dir(), "tasks": tasks, "dailyUsage": bars,
+        return {"at": now, "readable": readable, "tasks": tasks, "dailyUsage": bars,
                 "codexAt": codex_at, "antigravity": self.antigravity.snapshot(now),
-                "totalTokens": self.total_tokens, "sevenDayCost": cost if (HOME / "sessions").is_dir() or responses else None,
+                "totalTokens": self.total_tokens, "costByDays": estimates,
                 "quotaAt": at, "quotaSource": source, "groups": groups}
 
 
@@ -350,12 +353,9 @@ def retain_usage(current, previous):
     if has_quota:
         result["codexReadAt"] = max(result["codexReadAt"], current["quotaAt"])
     if not has_history:
-        for key in ("codexAt", "dailyUsage", "tasks"):
+        for key in ("codexAt", "dailyUsage", "tasks", "costByDays"):
             if key in previous:
                 result[key] = previous[key]
-        if previous.get("sevenDayCost") and (not current.get("sevenDayCost") or
-                previous["sevenDayCost"]["through"] == current["sevenDayCost"]["through"]):
-            result["sevenDayCost"] = previous["sevenDayCost"]
     if not has_index:
         result["totalTokens"] = previous.get("totalTokens")
     if not has_quota or previous.get("quotaAt", 0) > current.get("quotaAt", 0):
@@ -383,12 +383,13 @@ def last_snapshot(targets):
     if not states:
         return {}
     last = max(states, key=lambda s: s["at"])
-    # Old snapshots contain daily counts but a single unsplittable 30-day price.
+    # Older helpers published only one price. Keep it tied to its original period.
     for provider in (last, last.get("antigravity")):
         if isinstance(provider, dict):
-            provider.pop("thirtyDayCost", None)
-            if isinstance(provider.get("dailyUsage"), list):
-                provider["dailyUsage"] = provider["dailyUsage"][-7:]
+            for days, key in (("7", "sevenDayCost"), ("30", "thirtyDayCost")):
+                cost = provider.pop(key, None)
+                if cost:
+                    provider["costByDays"] = {**(provider.get("costByDays") or {}), days: cost}
     if "codexReadAt" not in last:
         last = retain_usage(last, {})
     return last
@@ -487,7 +488,7 @@ def main():
         collector = Collector()
         previous = last_snapshot(targets)
         if not args.once:
-            # Show the thread index immediately while the first 7-day log scan runs.
+            # Show the thread index immediately while the first history scan runs.
             _, total = catalog()
             if total is not None:
                 early = retain_usage({"at": int(time.time()), "totalTokens": total}, previous)

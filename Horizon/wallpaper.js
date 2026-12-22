@@ -183,7 +183,8 @@ window.wallpaperPropertyListener = {
     }
     idleMinutes = intervalValue(p.idleminutes, idleMinutes, 1, 120);
     offlineSeconds = intervalValue(p.offlineseconds, offlineSeconds, 5, 300);
-    if (p.idleminutes || p.offlineseconds || p.syncseconds) tick();
+    if (p.usagedays) setUsageDays(Number(p.usagedays.value));
+    if (p.idleminutes || p.offlineseconds || p.syncseconds || p.usagedays) tick();
     move();
   },
   setPaused(value) {
@@ -222,13 +223,23 @@ function change(id, value, animate = false) {
   el.textContent = value;
   if (animate) { el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); }
 }
-const usageDays = 7;
-function makeBars(id) {
-  return Array.from({length:usageDays}, () => $(id).appendChild(document.createElement("i")));
+let usageDays;
+function setUsageDays(value) {
+  const days = [7, 14, 30].includes(value) ? value : 7;
+  if (days === usageDays) return;
+  usageDays = days;
+  for (const prefix of ["", "ag-"]) {
+    const chart = $(prefix + "bars");
+    chart.replaceChildren(...Array.from({length:days}, () => document.createElement("i")));
+    chart.style.columnGap = (11.2 / days) + "%";
+    change(prefix + "period-label", days + " DAYS");
+    change(prefix + "cost-label", days + "-DAY API EST.");
+  }
+  $("bars").setAttribute("aria-label", "Daily input and output tokens over the last " + days + " local calendar days");
 }
-const barNodes = makeBars("bars");
-const agBarNodes = makeBars("ag-bars");
-function plot(usage, nodes = barNodes, prefix = "", unit = "tokens") {
+setUsageDays(7);
+function plot(usage, prefix, unit) {
+  const nodes = $(prefix + "bars").children;
   const peak = Math.max(0, ...usage.map(day => Number(day[unit]) || 0));
   const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, peak)));
   const top = peak > 0 ? ([1, 2, 5, 10].find(n => n * magnitude >= peak) || 10) * magnitude : 0;
@@ -238,7 +249,7 @@ function plot(usage, nodes = barNodes, prefix = "", unit = "tokens") {
   };
   change(prefix + "scale-max", top ? compact(top) : "--");
   change(prefix + "scale-mid", top ? compact(top / 2) : "--");
-  nodes.forEach((bar, n) => {
+  Array.from(nodes).forEach((bar, n) => {
     const day = usage[n];
     const value = day?.[unit] || 0;
     bar.style.height = value ? Math.min(100, value / Math.max(1, top) * 100) + "%" : "2px";
@@ -353,14 +364,17 @@ function showCost(cost, prefix = "") {
   }
   const covered = cost.priced + (cost.freeReviews || 0);
   const total = covered + cost.skipped;
-  const notes = ["Standard API token estimate · 7 local dates through " + cost.through,
+  const notes = ["Standard API token estimate · " + usageDays + " local dates through " + cost.through,
     covered + " of " + total + " responses covered"];
   if (cost.freeReviews) notes.push(cost.freeReviews + " free ChatGPT safety reviews ($0)");
   if (cost.skipped) notes.push(cost.skipped + " excluded (model or usage details): " + cost.missingModels.join(", "));
   amount.title = notes.join("\n");
 }
-function showUsage(days, provider, nodes, prefix, unit) {
-  plot(days, nodes, prefix, unit);
+function showUsage(provider, prefix, unit) {
+  // Older helpers may only have a week of data. Wait for a full window.
+  const history = provider.dailyUsage;
+  const days = Array.isArray(history) && history.length >= usageDays ? history.slice(-usageDays) : [];
+  plot(days, prefix, unit);
   const total = days.reduce((sum, day) => sum + (day[unit] || 0), 0);
   const label = unit.toUpperCase();
   const value = days.length ? total.toLocaleString("en-US") : "—";
@@ -369,10 +383,13 @@ function showUsage(days, provider, nodes, prefix, unit) {
   $(prefix + "tokens").title = Number.isSafeInteger(lifetime)
     ? lifetime.toLocaleString("en-US") + " " + unit + " recorded across all local history"
     : "All-time usage unavailable";
+  let cost = provider.costByDays?.[usageDays];
+  if (!cost && usageDays === 7) cost = provider.sevenDayCost;
+  if (!cost && usageDays === 30) cost = provider.thirtyDayCost;
+  showCost(days.length ? cost : null, prefix);
 }
 function showAntigravity(ag, date) {
-  const days = ag.dailyUsage.slice(-usageDays);
-  const today = days[days.length - 1];
+  const today = ag.dailyUsage[ag.dailyUsage.length - 1];
   const localDay = date.getFullYear() + "-" + pad(date.getMonth()+1) + "-" + pad(date.getDate());
   change("ag-period", today.date === localDay ? "TODAY" : today.date);
   const unit = Number.isSafeInteger(today.tokens) ? "tokens" : "responses";
@@ -381,9 +398,8 @@ function showAntigravity(ag, date) {
   change("ag-count", Intl.NumberFormat("en", {notation:"compact",maximumFractionDigits:1}).format(amount));
   $("ag-count").title = amount.toLocaleString("en") + " " + unit;
   change("ag-heading", unit === "tokens" ? "ANTIGRAVITY TOKEN USAGE" : "ANTIGRAVITY RESPONSES");
-  $("ag-bars").setAttribute("aria-label", "Antigravity " + unit + " over the last 7 local calendar days");
-  showUsage(days, ag, agBarNodes, "ag-", unit);
-  showCost(ag.sevenDayCost, "ag-");
+  $("ag-bars").setAttribute("aria-label", "Antigravity " + unit + " over the last " + usageDays + " local calendar days");
+  showUsage(ag, "ag-", unit);
 }
 function tick() {
   if (paused) return;
@@ -421,9 +437,7 @@ function tick() {
   change("task", tasks.length ? (tasks.length > 1 ? (page+1) + "/" + tasks.length + " · " : "") + tasks[page] :
     available ? "No active tasks" : "Waiting for local data", true);
   $("task").title = tasks.join("\n");
-  const days = Array.isArray(snapshot.dailyUsage) ? snapshot.dailyUsage.slice(-usageDays) : [];
-  showUsage(days, snapshot, barNodes, "", "tokens");
-  showCost(snapshot.sevenDayCost);
+  showUsage(snapshot, "", "tokens");
   const observed = snapshot?.quotaAt || 0;
   const cached = snapshot?.quotaSource === "Session snapshot" || codexQuiet;
   quotas(snapshot?.groups || [], now, snapshot?.quotaSource, observed);
