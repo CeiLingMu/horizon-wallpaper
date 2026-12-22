@@ -46,7 +46,7 @@ h2{font:600 clamp(12px,.90cqw,28px)/1.2 var(--sans);letter-spacing:.07em;margin:
 .detail,.missing{font-size:clamp(11px,.78cqw,24px);line-height:1.5;color:#ffffffcf}
 .taskname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.45em}
 .usage-chart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5em;align-items:stretch;margin-top:clamp(10px,.85cqw,27px)}
-#bars,#ag-bars{height:clamp(32px,2.8cqw,90px);display:flex;align-items:end;gap:clamp(1px,.15cqw,4px);position:relative;border-bottom:1px solid #ffffff70;background:linear-gradient(to bottom,#ffffff38 1px,transparent 1px,transparent calc(50% - .5px),#ffffff26 calc(50% - .5px),#ffffff26 calc(50% + .5px),transparent calc(50% + .5px))}
+#bars,#ag-bars{height:clamp(32px,2.8cqw,90px);display:flex;align-items:end;gap:1.6%;position:relative;border-bottom:1px solid #ffffff70;background:linear-gradient(to bottom,#ffffff38 1px,transparent 1px,transparent calc(50% - .5px),#ffffff26 calc(50% - .5px),#ffffff26 calc(50% + .5px),transparent calc(50% + .5px))}
 .chart-scale{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;min-width:3.3em;font:500 clamp(9px,.61cqw,19px)/1 var(--mono);color:#f2eeee;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #08080c}
 #bars i,#ag-bars i{background:#fff;flex:1;min-width:1px;transition:height .6s ease,opacity .6s}
 .axis{justify-content:space-between;opacity:.72;margin-top:.6em;font-size:clamp(8px,.57cqw,17px);letter-spacing:.06em}

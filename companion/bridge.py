@@ -269,7 +269,7 @@ class Collector:
     def snapshot(self, account, quota_minutes=5):
         now = int(time.time())
         today = date.fromtimestamp(now).toordinal()
-        first_day = today - 29
+        first_day = today - 6
         midnight = datetime.combine(date.fromordinal(first_day), datetime.min.time()).timestamp()
         self.files, self.total_tokens = catalog()
         recent = []
@@ -334,7 +334,7 @@ class Collector:
         codex_at = max((s.observed for s in keep.values()), default=0)
         return {"at": now, "readable": (HOME / "sessions").is_dir(), "tasks": tasks, "dailyUsage": bars,
                 "codexAt": codex_at, "antigravity": self.antigravity.snapshot(now),
-                "totalTokens": self.total_tokens, "thirtyDayCost": cost if (HOME / "sessions").is_dir() or responses else None,
+                "totalTokens": self.total_tokens, "sevenDayCost": cost if (HOME / "sessions").is_dir() or responses else None,
                 "quotaAt": at, "quotaSource": source, "groups": groups}
 
 
@@ -353,9 +353,9 @@ def retain_usage(current, previous):
         for key in ("codexAt", "dailyUsage", "tasks"):
             if key in previous:
                 result[key] = previous[key]
-        if previous.get("thirtyDayCost") and (not current.get("thirtyDayCost") or
-                previous["thirtyDayCost"]["through"] == current["thirtyDayCost"]["through"]):
-            result["thirtyDayCost"] = previous["thirtyDayCost"]
+        if previous.get("sevenDayCost") and (not current.get("sevenDayCost") or
+                previous["sevenDayCost"]["through"] == current["sevenDayCost"]["through"]):
+            result["sevenDayCost"] = previous["sevenDayCost"]
     if not has_index:
         result["totalTokens"] = previous.get("totalTokens")
     if not has_quota or previous.get("quotaAt", 0) > current.get("quotaAt", 0):
@@ -383,6 +383,12 @@ def last_snapshot(targets):
     if not states:
         return {}
     last = max(states, key=lambda s: s["at"])
+    # Old snapshots contain daily counts but a single unsplittable 30-day price.
+    for provider in (last, last.get("antigravity")):
+        if isinstance(provider, dict):
+            provider.pop("thirtyDayCost", None)
+            if isinstance(provider.get("dailyUsage"), list):
+                provider["dailyUsage"] = provider["dailyUsage"][-7:]
     if "codexReadAt" not in last:
         last = retain_usage(last, {})
     return last
@@ -481,7 +487,7 @@ def main():
         collector = Collector()
         previous = last_snapshot(targets)
         if not args.once:
-            # Show the thread index immediately while the first 30-day log scan runs.
+            # Show the thread index immediately while the first 7-day log scan runs.
             _, total = catalog()
             if total is not None:
                 early = retain_usage({"at": int(time.time()), "totalTokens": total}, previous)

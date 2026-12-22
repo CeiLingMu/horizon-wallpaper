@@ -222,8 +222,9 @@ function change(id, value, animate = false) {
   el.textContent = value;
   if (animate) { el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); }
 }
+const usageDays = 7;
 function makeBars(id) {
-  return Array.from({length:30}, () => $(id).appendChild(document.createElement("i")));
+  return Array.from({length:usageDays}, () => $(id).appendChild(document.createElement("i")));
 }
 const barNodes = makeBars("bars");
 const agBarNodes = makeBars("ag-bars");
@@ -352,14 +353,25 @@ function showCost(cost, prefix = "") {
   }
   const covered = cost.priced + (cost.freeReviews || 0);
   const total = covered + cost.skipped;
-  const notes = ["Standard API token estimate · 30 local dates through " + cost.through,
+  const notes = ["Standard API token estimate · 7 local dates through " + cost.through,
     covered + " of " + total + " responses covered"];
   if (cost.freeReviews) notes.push(cost.freeReviews + " free ChatGPT safety reviews ($0)");
   if (cost.skipped) notes.push(cost.skipped + " excluded (model or usage details): " + cost.missingModels.join(", "));
   amount.title = notes.join("\n");
 }
+function showUsage(days, provider, nodes, prefix, unit) {
+  plot(days, nodes, prefix, unit);
+  const total = days.reduce((sum, day) => sum + (day[unit] || 0), 0);
+  const label = unit.toUpperCase();
+  const value = days.length ? total.toLocaleString("en-US") : "—";
+  change(prefix + "tokens", value + (prefix ? " RECORDED " : " TOTAL ") + label);
+  const lifetime = unit === "tokens" ? provider.totalTokens : provider.totalResponses;
+  $(prefix + "tokens").title = Number.isSafeInteger(lifetime)
+    ? lifetime.toLocaleString("en-US") + " " + unit + " recorded across all local history"
+    : "All-time usage unavailable";
+}
 function showAntigravity(ag, date) {
-  const days = ag.dailyUsage;
+  const days = ag.dailyUsage.slice(-usageDays);
   const today = days[days.length - 1];
   const localDay = date.getFullYear() + "-" + pad(date.getMonth()+1) + "-" + pad(date.getDate());
   change("ag-period", today.date === localDay ? "TODAY" : today.date);
@@ -369,11 +381,9 @@ function showAntigravity(ag, date) {
   change("ag-count", Intl.NumberFormat("en", {notation:"compact",maximumFractionDigits:1}).format(amount));
   $("ag-count").title = amount.toLocaleString("en") + " " + unit;
   change("ag-heading", unit === "tokens" ? "ANTIGRAVITY TOKEN USAGE" : "ANTIGRAVITY RESPONSES");
-  $("ag-bars").setAttribute("aria-label", "Antigravity " + unit + " over the last 30 local calendar days");
-  plot(days, agBarNodes, "ag-", unit);
-  const total = unit === "tokens" ? ag.totalTokens : ag.totalResponses;
-  change("ag-tokens", total.toLocaleString("en") + " RECORDED " + unit.toUpperCase());
-  showCost(ag.thirtyDayCost, "ag-");
+  $("ag-bars").setAttribute("aria-label", "Antigravity " + unit + " over the last 7 local calendar days");
+  showUsage(days, ag, agBarNodes, "ag-", unit);
+  showCost(ag.sevenDayCost, "ag-");
 }
 function tick() {
   if (paused) return;
@@ -411,11 +421,9 @@ function tick() {
   change("task", tasks.length ? (tasks.length > 1 ? (page+1) + "/" + tasks.length + " · " : "") + tasks[page] :
     available ? "No active tasks" : "Waiting for local data", true);
   $("task").title = tasks.join("\n");
-  plot(Array.isArray(snapshot.dailyUsage) ? snapshot.dailyUsage : []);
-  const total = Number.isSafeInteger(snapshot.totalTokens) ? snapshot.totalTokens.toLocaleString("en-US") : "—";
-  change("tokens", total + " TOTAL TOKENS");
-  $("tokens").title = "Cumulative local Codex usage, including archived threads";
-  showCost(snapshot.thirtyDayCost);
+  const days = Array.isArray(snapshot.dailyUsage) ? snapshot.dailyUsage.slice(-usageDays) : [];
+  showUsage(days, snapshot, barNodes, "", "tokens");
+  showCost(snapshot.sevenDayCost);
   const observed = snapshot?.quotaAt || 0;
   const cached = snapshot?.quotaSource === "Session snapshot" || codexQuiet;
   quotas(snapshot?.groups || [], now, snapshot?.quotaSource, observed);

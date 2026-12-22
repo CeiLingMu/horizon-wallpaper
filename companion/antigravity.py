@@ -115,7 +115,7 @@ class AntigravityUsage:
     def snapshot(self, now):
         tokens, responses = Counter(), Counter()
         today = date.fromtimestamp(now)
-        days = [today - timedelta(days=n) for n in reversed(range(30))]
+        days = [today - timedelta(days=n) for n in reversed(range(7))]
         amounts, skipped = [], Counter()
         priced = 0
         observed = 0
@@ -147,7 +147,7 @@ class AntigravityUsage:
         cost = {"usd": math.fsum(amounts), "priced": priced, "skipped": sum(skipped.values()),
                 "missingModels": sorted(skipped), "through": str(today)}
         return {"observedAt": observed, "totalTokens": sum(tokens.values()) if tokens else None,
-                "thirtyDayCost": cost,
+                "sevenDayCost": cost,
                 "totalResponses": sum(responses.values()),
                 "dailyUsage": [{"date": str(day), "tokens": tokens.get(day), "responses": responses[day]}
                                for day in days]}
