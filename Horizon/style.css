@@ -272,3 +272,8 @@ body[data-mode="both"] #provider-brand{font-weight:400}
   100%{bottom:100%;opacity:0}
 }
 @keyframes charge-flash{0%,50%,100%{opacity:0}62%{opacity:1}}
+
+/* Leave a small gutter after the icon strip instead of adding the full margin twice. */
+.hud-frame.icon-safe main{
+  padding-left:max(clamp(16px,1.7cqw,44px),calc(var(--edge) - var(--icon-inset)));
+}

@@ -33,8 +33,17 @@
       "offlineseconds": {"order": 24, "text": "Mark sync offline after (seconds)", "type": "slider", "min": 5, "max": 300, "value": 35, "editable": true},
       "clonefit": {"order": 25, "text": "Fit overlay to cloned displays", "type": "bool", "value": true},
       "fullimage": {"order": 26, "text": "Show entire background image", "type": "bool", "value": false},
+      "iconlayout": {
+        "order": 27, "text": "Desktop icon spacing", "type": "combo", "value": "auto",
+        "options": [
+          {"value": "auto", "label": "Auto"},
+          {"value": "manual", "label": "Manual"},
+          {"value": "off", "label": "Off"}
+        ]
+      },
+      "iconwidth": {"order": 28, "text": "Left icon area (%)", "type": "slider", "min": 0, "max": 50, "value": 12, "editable": true, "condition": "iconlayout.value == \"manual\""},
       "usagedays": {
-        "order": 27, "text": "AI usage period", "type": "combo", "value": "7",
+        "order": 29, "text": "AI usage period", "type": "combo", "value": "7",
         "options": [
           {"value": "7", "label": "7 days"},
           {"value": "14", "label": "14 days"},

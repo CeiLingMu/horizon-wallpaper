@@ -15,18 +15,24 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motion = createHorizonMotion(photo, reducedMotion);
 const hudFrame = document.querySelector(".hud-frame");
 const scene = document.querySelector(".scene");
+let iconLayout = "auto", iconWidth = 12;
 let cloneFit = true, fullImage = false, layoutKey = "";
 
 function fitDisplay() {
   const w = innerWidth, h = innerHeight;
   if (!w || !h) return;
   const areas = snapshot?.displayAreas || [];
-  const key = JSON.stringify([w,h,areas,cloneFit,fullImage]);
+  const ratio = window.devicePixelRatio || 1;
+  const key = JSON.stringify([w,h,areas,cloneFit,fullImage,iconLayout,iconWidth,ratio]);
   if (layoutKey === key) return;
   layoutKey = key;
   let left = 0, top = 0, right = w, bottom = h;
   let imageLeft = 0, imageTop = 0;
-  for (const [sw, sh, wl, wt, wr, wb] of areas) {
+  let iconRight = 0;
+  // Independently assigned screens can share an aspect ratio but differ in resolution.
+  const matches = ([sw, sh]) => Math.abs(sw-w*ratio) <= 2 && Math.abs(sh-h*ratio) <= 2;
+  const exact = cloneFit ? [] : areas.filter(matches);
+  for (const [sw, sh, wl, wt, wr, wb, strip = 0] of exact.length ? exact : areas) {
     if (!(sw > 0 && sh > 0 && wr > wl && wb > wt)) continue;
     if (!cloneFit && Math.abs(sw / sh / (w / h) - 1) > .015) continue;
     // Map each monitor's center crop and Windows work area onto the rendered canvas.
@@ -35,12 +41,22 @@ function fitDisplay() {
     imageLeft = Math.max(imageLeft, x);
     imageTop = Math.max(imageTop, y);
     left = Math.max(left, x + wl / cover);
+    if (iconLayout === "auto" && Number.isFinite(strip) && strip > 0) {
+      iconRight = Math.max(iconRight, x + (wl + strip) / cover);
+    }
     top = Math.max(top, y + wt / cover);
     right = Math.min(right, x + wr / cover);
     bottom = Math.min(bottom, y + wb / cover);
   }
+  // Reflow the overlay only. Multiple clones use the furthest mapped icon edge.
+  const available = Math.max(1, right - left);
+  const inset = iconLayout === "manual" ? available * iconWidth / 100 :
+    Math.min(available * .5, Math.max(0, iconRight - left));
+  left += inset;
   const width = Math.max(1, right - left), height = Math.max(1, bottom - top);
   const scale = Math.min(1, width / 560, height / 485);
+  hudFrame.classList.toggle("icon-safe", inset > 0);
+  hudFrame.style.setProperty("--icon-inset", inset/scale+"px");
   Object.assign(hudFrame.style, {left:left+"px", top:top+"px", width:width/scale+"px",
     height:height/scale+"px", transform:"scale("+scale+")"});
   scene.style.inset = fullImage ? imageTop+"px "+imageLeft+"px" : "0";
@@ -267,7 +283,9 @@ window.wallpaperPropertyListener = {
     motion.configure(p);
     if (p.clonefit) cloneFit = String(p.clonefit.value) === "true";
     if (p.fullimage) fullImage = String(p.fullimage.value) === "true";
-    if (p.clonefit || p.fullimage) fitDisplay();
+    if (p.iconlayout) iconLayout = ["manual","off"].includes(p.iconlayout.value) ? p.iconlayout.value : "auto";
+    if (p.iconwidth) iconWidth = intervalValue(p.iconwidth, iconWidth, 0, 50);
+    if (p.clonefit || p.fullimage || p.iconlayout || p.iconwidth) fitDisplay();
     if (p.backgroundimage) setBackground(p.backgroundimage.value);
     if (p.parallax) parallax = p.parallax.value === true || p.parallax.value === "true";
     if (p.strength) strength = Math.max(0, Math.min(30, Number(p.strength.value) || 0));

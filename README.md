@@ -31,6 +31,8 @@ Four additional switches are enabled by default.
 
 ### Multiple monitors
 
+**Desktop icon spacing** defaults to **Auto**. At each sync the Windows helper measures the leftmost columns of desktop icons, up to one third of each work area. It shares only the reserved width per monitor with the wallpaper. Icon names and individual positions are not saved. The overlay adapts while the background stays in place. When icons are hidden, Auto restores the normal layout. Cloned screens share the largest required inset. For separate displays with identical resolutions, third-party launchers or a missing helper, select **Manual** and adjust **Left icon area (%)** from 0 to 50. Select **Off** to restore the original layout.
+
 **Fit overlay to cloned displays** is enabled by default. While the sync helper runs, it reads the active Windows displays and their taskbar margins. Horizon keeps the clock, charts and pet dock inside the common visible area for centered clones and rearranges them on narrow screens. If each monitor is assigned Horizon independently, or only some monitors are in a clone group, turn this option off for a layout based on each wallpaper viewport.
 
 The bundled illustration is a 3840 × 2160 PNG. If the Wallpaper Engine renderer cannot open an external image directly, the running Horizon sync helper loads the selected local PNG, JPEG, WebP, GIF or BMP at its original resolution. The background fills the canvas by default. Enable **Show entire background image** to keep the full image visible on cloned displays. This can add borders and holds the image still.
