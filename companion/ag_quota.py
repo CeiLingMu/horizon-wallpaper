@@ -1,7 +1,6 @@
-"""Read the signed-in Antigravity desktop App's quota summary on Windows.
+"""Read Antigravity quota through the signed-in CLI or the local desktop App.
 
-Only speak to the user's running App, never the Google API or a CLI. Never
-publish raw replies, local service metadata, account IDs or error bodies.
+Never publish raw replies, local service metadata, account IDs or error bodies.
 """
 import ctypes
 from datetime import datetime
@@ -56,7 +55,7 @@ def parse_summary(data):
         for bucket in group["buckets"]:
             if not isinstance(bucket, dict) or bucket.get("disabled"):
                 continue
-            key = str(bucket.get("bucketId") or "").lower()
+            key = str(bucket.get("bucketId") or bucket.get("id") or "").lower()
             window = str(bucket.get("window") or bucket.get("displayName") or "").lower()
             label = key + " " + window
             if re.search(r"\b(weekly|week|7[- ]?days?|7d)\b", label):
@@ -68,11 +67,11 @@ def parse_summary(data):
             remaining = bucket.get("remaining")
             if not isinstance(remaining, dict):
                 remaining = {}
-            fraction = remaining.get("remainingFraction", bucket.get("remainingFraction"))
+            fraction = remaining.get("remainingFraction", bucket.get("remainingFraction", bucket.get("remaining_fraction")))
             if type(fraction) not in (float, int) or not 0 <= fraction <= 1:
                 continue
             left = round(fraction * 100, 1)
-            reset = reset_time(bucket.get("resetTime") or remaining.get("resetTime"))
+            reset = reset_time(bucket.get("resetTime") or remaining.get("resetTime") or bucket.get("reset_time"))
             if minutes not in windows or left < windows[minutes]["left"]:
                 windows[minutes] = {"slot": "primary" if minutes == 300 else "secondary",
                                     "minutes": minutes, "left": left, "reset": reset}
@@ -82,7 +81,7 @@ def parse_summary(data):
                 family = "Claude / GPT"
         if not windows:
             continue
-        name = group.get("displayName")
+        name = group.get("displayName") or group.get("name")
         if not isinstance(name, str) or "@" in name or not name.strip():
             name = family or "Antigravity"
         name = re.sub(r"\s+models?$", "", " ".join(name.split()), flags=re.I)[:48]
@@ -215,12 +214,47 @@ def read_desktop():
         return "discovery_error", []
 
 
+def parse_cli_usage(payload):
+    # "response" is a human-readable table. Only consume structured usage data.
+    if not isinstance(payload, dict) or payload.get("status") != "SUCCESS":
+        return []
+    command = payload.get("command")
+    if not isinstance(command, dict) or command.get("name") != "usage":
+        return []
+    return parse_summary(command.get("data"))
+
+
+def read_quota():
+    # The bundled CLI is often absent from the Windows Startup shortcut's PATH.
+    if os.name == "nt":
+        paths = [Path.home() / ".gemini/bin/agy.exe"]
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            paths.append(Path(local) / "agy/bin/agy.exe")
+        for exe in paths:
+            if not exe.is_file():
+                continue
+            try:
+                proc = subprocess.run([str(exe), "usage", "--json"], cwd=exe.parent,
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, timeout=30,
+                                      creationflags=subprocess.CREATE_NO_WINDOW)
+                if proc.returncode == 0 and 0 < len(proc.stdout) <= _MAX_REPLY:
+                    groups = parse_cli_usage(json.loads(proc.stdout))
+                    if groups:
+                        return "ok", groups
+            except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+                pass
+            break
+    return read_desktop()
+
+
 class DesktopQuota:
     def __init__(self):
         self.latest = None
 
     def refresh(self):
-        status, groups = read_desktop()
+        status, groups = read_quota()
         self.latest = (int(time.time()), status, groups)
         return status
 
@@ -239,8 +273,8 @@ class DesktopQuota:
 
 
 if __name__ == "__main__":
-    status, groups = read_desktop()
-    print("Horizon / Antigravity Desktop:", status)
+    status, groups = read_quota()
+    print("Horizon / Antigravity:", status)
     for index, group in enumerate(groups, 1):
         print("Group", index, "|", " | ".join(
             "{}: {}% left, reset {}".format("5h" if w["minutes"] == 300 else "weekly", w["left"],
@@ -253,5 +287,5 @@ if __name__ == "__main__":
             print("The App was found but its local quota service is not ready.")
         elif status == "no_percentages":
             print("The App replied without supported 5-hour or weekly percentages.")
-        print("Open the desktop App, sign in and check Settings > Usage, then retry.")
+        print("Check agy usage --json or open the signed-in desktop App's Settings > Usage, then retry.")
     raise SystemExit(0 if groups else 1)

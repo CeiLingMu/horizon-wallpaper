@@ -666,7 +666,7 @@ function tick() {
   document.querySelector(".ag-quota").hidden = !hasQuota;
   const lastQuota = hasQuota && (!live || quota.stale || !recent(quota.at, now, (snapshot.quotaMinutes || quotaMinutes) * 60 + 60));
   if (hasQuota) {
-    quotas(quota.groups, now, "Antigravity Desktop", quota.at, "ag-");
+    quotas(quota.groups, now, "Antigravity", quota.at, "ag-");
     const note = lastQuota ? "Snapshot " + snapshotTime(quota.at) : "";
     if ($("ag-qnote").textContent !== note) $("ag-qnote").textContent = note;
   }
