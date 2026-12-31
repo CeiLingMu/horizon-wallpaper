@@ -18,6 +18,28 @@ const scene = document.querySelector(".scene");
 let iconLayout = "auto", iconWidth = 12;
 let cloneFit = true, fullImage = false, layoutKey = "";
 
+// Measure only when the overlay or its settings change. Keep the data rows anchored.
+const headline = document.querySelector("h1");
+function fitHeadline() {
+  headline.style.removeProperty("--title-limit");
+  if (!headline.textContent) return;
+  const main = headline.closest("main");
+  const style = getComputedStyle(main);
+  const textStyle = getComputedStyle(headline);
+  const size = parseFloat(textStyle.fontSize);
+  const line = parseFloat(textStyle.lineHeight);
+  const range = document.createRange();
+  range.selectNodeContents(headline);
+  const width = headline.parentElement.getBoundingClientRect().width;
+  const textWidth = range.getBoundingClientRect().width;
+  const free = main.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+    - main.querySelector("header").offsetHeight - main.querySelector(".lower").offsetHeight;
+  const factor = Math.min(1, width / Math.max(1, textWidth), (line + free - 24) / line);
+  if (factor < 1) headline.style.setProperty("--title-limit", Math.max(12, Math.floor(size*factor))+"px");
+}
+const titleObserver = new ResizeObserver(fitHeadline);
+for (const el of document.querySelectorAll(".hud-frame,header,.caption,.dashboard,footer")) titleObserver.observe(el);
+
 function fitDisplay() {
   const w = innerWidth, h = innerHeight;
   if (!w || !h) return;
@@ -297,6 +319,10 @@ window.wallpaperPropertyListener = {
       if (!enabled) document.querySelector(".orbit-wave")?.classList.remove("radiate");
     }
     if (p.petguides) document.querySelector(".dock").style.visibility = String(p.petguides.value) === "true" ? "visible" : "hidden";
+    if (p.titlesize) {
+      const percent = intervalValue(p.titlesize, 100, 50, 200);
+      hudFrame.style.setProperty("--title-scale", String(percent / 100));
+    }
     for (const label of editableLabels) {
       const setting = p[label.dataset.setting];
       if (!setting) continue;
@@ -305,6 +331,7 @@ window.wallpaperPropertyListener = {
     }
     document.querySelector(".caption").hidden = !document.querySelector("[data-setting=subtitletext]").textContent;
     if (p.showclock) document.querySelector(".clock").hidden = String(p.showclock.value) !== "true";
+    if (p.titlesize || p.titletext || p.subtitletext || p.showclock) fitHeadline();
     if (p.customzone) customZone = String(p.customzone.value) === "true";
     if (p.utcminutes) utcMinutes = Math.min(840, Math.max(-720, Math.round(Number(p.utcminutes.value) || 0)));
     if (p.showclock || p.customzone || p.utcminutes) updateClock(new Date());

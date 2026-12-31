@@ -25,13 +25,14 @@ header{align-items:flex-start;justify-content:space-between}
 #date{margin-top:1em;letter-spacing:.14em}
 .lower{width:100%}
 .hero{margin-bottom:clamp(20px,4.7cqh,90px);animation:appear 1.3s ease-out both}
-h1{font:italic 400 clamp(55px,6.7cqw,230px)/.95 Georgia,"Times New Roman",serif;letter-spacing:-.065em;margin:0 0 0 -.066em}
+h1{--title-base:clamp(55px,6.7cqw,230px);font:italic 400 min(calc(var(--title-base) * var(--title-scale,1)),var(--title-limit,100cqh))/.95 Georgia,"Times New Roman",serif;letter-spacing:-.065em;margin:0 0 0 -.066em}
 .caption{gap:.85em;margin-top:1.2em;font-size:clamp(8px,.65cqw,19px);letter-spacing:.23em}
 .caption::before{content:"";flex:none;width:2em;height:1px;background:white}
 .caption::before{transform-origin:left;animation:horizon-line 4s ease-in-out infinite}
 @keyframes horizon-line{0%,100%{transform:scaleX(.45);opacity:.55}50%{transform:scaleX(1.28);opacity:1}}
 .caption[hidden]{display:none}
 [data-setting]{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+h1:empty{display:none}
 h1[data-setting]{padding:.04em .1em .12em;margin:-.04em -.1em -.12em -.166em}
 .brand{min-width:0;max-width:65%}
 .dock span{max-width:90%}
@@ -95,7 +96,7 @@ footer{gap:1.25cqw;margin-top:clamp(12px,2.6cqh,50px);font-size:clamp(8px,.56cqw
 .changed{animation:appear .55s ease-out}
 @keyframes appear{from{opacity:0;transform:translateY(.35em)}to{opacity:1;transform:translateY(0)}}
 @keyframes pulse{50%{opacity:.4}}
-@container overlay (max-aspect-ratio:1/1){.dashboard{grid-template-columns:1fr 1fr;gap:2cqh 6cqw}.dock{max-width:none;min-height:9cqh}.hero{margin-bottom:3cqh}h1{font-size:11.5cqw}.brand strong{font-size:26px}}
+@container overlay (max-aspect-ratio:1/1){.dashboard{grid-template-columns:1fr 1fr;gap:2cqh 6cqw}.dock{max-width:none;min-height:9cqh}.hero{margin-bottom:3cqh}h1{--title-base:11.5cqw}.brand strong{font-size:26px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.dial-orbit{display:none}}
 .paused *,.paused *::before{animation-play-state:paused!important}
 
@@ -147,7 +148,7 @@ body[data-mode="both"] #provider-brand{font-weight:400}
   .brand strong{font-size:clamp(16px,2.8cqw,24px)}
   .brand .micro{font-size:8px}
   .hero{margin-bottom:clamp(12px,2.5cqh,24px)}
-  h1{font-size:clamp(40px,7cqw,78px)}
+  h1{--title-base:clamp(40px,7cqw,78px)}
   .axis{flex-wrap:wrap}
   .ag-activity h2{white-space:normal}
   body[data-mode="both"] .quota{grid-column:1;grid-row:2}
@@ -156,7 +157,7 @@ body[data-mode="both"] #provider-brand{font-weight:400}
 @container overlay (max-height:560px) {
   main{padding:14px clamp(16px,3cqw,44px)}
   .hero{margin-bottom:12px}
-  h1{font-size:clamp(38px,8cqh,52px)}
+  h1{--title-base:clamp(38px,8cqh,52px)}
   .caption{margin-top:.6em}
   .dashboard{padding-top:10px;row-gap:10px}
   footer{margin-top:10px}
@@ -276,4 +277,17 @@ body[data-mode="both"] #provider-brand{font-weight:400}
 /* Leave a small gutter after the icon strip instead of adding the full margin twice. */
 .hud-frame.icon-safe main{
   padding-left:max(clamp(16px,1.7cqw,44px),calc(var(--edge) - var(--icon-inset)));
+}
+
+/* Keep the dashboard readable below the headline on wide and panoramic displays. */
+@container overlay (min-aspect-ratio:21/10){
+  .quota-legend{max-width:clamp(13em,12cqw,26em)}
+}
+@container overlay (min-aspect-ratio:27/10){
+  body[data-mode="both"] .dashboard{
+    grid-template-columns:.98fr 1.08fr 1.3fr .76fr 1.26fr .62fr;
+    column-gap:2cqw;
+  }
+  body[data-mode="both"] .dashboard > :is(section,.dock){grid-column:auto;grid-row:1}
+  .ag-activity h2{white-space:normal}
 }
