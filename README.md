@@ -44,11 +44,11 @@ The bundled illustration is a 3840 × 2160 PNG. If the Wallpaper Engine renderer
 | Property | Range | Default |
 | --- | --- | --- |
 | Local sync interval (seconds) | 2–60 | 5 |
-| Codex quota refresh (minutes) | 1–60 | 5 |
+| Codex and Antigravity quota refresh (minutes) | 1–60 | 5 |
 | Mark usage inactive after (minutes) | 1–120 | 10 |
 | Mark sync offline after (seconds) | 5–300 | 35 |
 
-Local sync changes both collection and display refresh. Quota refresh changes how often the companion queries the Codex account. Wallpaper Engine saves these properties. The wallpaper sends the two collector intervals to the companion over a loopback-only connection and resends them when the helper restarts. Multiple displays share the collector; the most recently applied collector settings take effect. Each wallpaper applies its own inactivity and offline indicators. The sync-loss timeout allows at least two local sync intervals plus five seconds for a delayed read.
+Local sync changes both collection and display refresh. Quota refresh changes how often the companion requests quotas for both providers. Wallpaper Engine saves these properties. The wallpaper sends the two collector intervals to the companion over a loopback-only connection and resends them when the helper restarts. Multiple displays share the collector; the most recently applied collector settings take effect. Each wallpaper applies its own inactivity and offline indicators. The sync-loss timeout allows at least two local sync intervals plus five seconds for a delayed read.
 
 ## Telemetry
 
@@ -58,9 +58,15 @@ While waiting for Codex, the wallpaper checks the local snapshot every two secon
 
 ### Antigravity desktop App
 
+**Desktop quota rings (experimental, Windows).** Open the signed-in desktop App and check [Settings → Usage](https://antigravity.google/docs/plans/). Run `Check-Antigravity.cmd` for a one-time check. It prints a status, anonymous group numbers, percentages and local reset times. It never changes wallpaper data. With `ok`, run `Install.cmd` from the extracted folder and reselect Horizon in Wallpaper Engine. When upgrading from another folder, run the old folder's `Stop-Sync.cmd` first. Keep the new folder in place.
+
+The helper contacts only the running App's local quota-summary service for Antigravity, without a CLI or Google account credentials. It matches the current Windows user's App process, uses its temporary local IPC header if provided and verifies the connected loopback socket owner before sending the request. This is an internal interface that may change. The helper keeps only group names, measured percentages and timestamps for the wallpaper. Model groups rotate every ten seconds. The outer ring shows five hours and the inner ring shows the week. A single available window gets one labeled ring. Missing readings never become 0% or 100%. The last successful sample survives shutdown as a timestamped snapshot. Before the first reading the token chart keeps its original width.
+
+If the check reports `closed`, start the desktop App. For `no_service`, `no_listener` or `not_ready`, wait until the App finishes loading and retry. For `not_authorized`, `http_*` or `no_percentages`, check what your account shows in Usage. Only share the status code and App version for troubleshooting. The helper retries unavailable services every 30 seconds. A successful read follows the shared quota refresh setting (default five minutes).
+
 The header mark appears with the Antigravity name. A white highlight travels along its stationary outline, tracing more slowly when the wallpaper shows historical data. Hover over the mark for its status.
 
-Use the desktop App normally. Horizon reads its local conversation transcripts under `~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`. A new planner response activates the Antigravity row. When the App records token counters, Horizon shows today's recorded tokens, a daily chart and the total for the selected period. When today's records lack token counters, the panel displays response counts with their own unit. The App's account quota can be viewed in **Settings → Models**. [Desktop transcript location](https://antigravity.google/docs/hooks) · [App settings](https://antigravity.google/docs/settings)
+Use the desktop App normally. Horizon reads its local conversation transcripts under `~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`. A new planner response activates the Antigravity row. When the App records token counters, Horizon shows today's recorded tokens, a daily chart and the total for the selected period. When today's records lack token counters, the panel displays response counts with their own unit. Check the App’s own numbers in **Settings → Usage**. [Desktop transcript location](https://antigravity.google/docs/hooks) · [App settings](https://antigravity.google/docs/settings)
 
 **API estimate** below the Antigravity chart covers local planner responses in the selected period. Horizon reads the compact transcript, falling back to `transcript_full.jsonl` if needed. Each step is counted once per conversation. The helper prices uncached input, cache reads and output separately using [Gemini](https://aistudio.google.com/docs/pricing), [Google Cloud](https://cloud.google.com/model-garden/pricing) and [Claude](https://platform.claude.com/docs/en/about-claude/pricing) standard text rates checked on 2026-12-18. Flash and Argon promotion dates use the local day of each response. Gemini 3.1 Pro pricing uses the combined prompt length including cache reads.
 

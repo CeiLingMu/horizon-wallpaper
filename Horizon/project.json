@@ -29,7 +29,7 @@
       "customzone": {"order": 20, "text": "自定义时区", "type": "bool", "value": false, "condition": "showclock.value"},
       "utcminutes": {"order": 21, "text": "时区偏移（分钟）", "type": "slider", "min": -720, "max": 840, "value": 0, "editable": true, "condition": "showclock.value && customzone.value"},
       "syncseconds": {"order": 22, "text": "本地同步间隔（秒）", "type": "slider", "min": 2, "max": 60, "value": 5, "editable": true},
-      "quotaminutes": {"order": 23, "text": "Codex 额度刷新间隔（分钟）", "type": "slider", "min": 1, "max": 60, "value": 5, "editable": true},
+      "quotaminutes": {"order": 23, "text": "Codex 和 Antigravity 额度刷新间隔（分钟）", "type": "slider", "min": 1, "max": 60, "value": 5, "editable": true},
       "idleminutes": {"order": 24, "text": "进入闲时状态的等待时间（分钟）", "type": "slider", "min": 1, "max": 120, "value": 10, "editable": true},
       "offlineseconds": {"order": 25, "text": "判定同步离线的等待时间（秒）", "type": "slider", "min": 5, "max": 300, "value": 35, "editable": true},
       "clonefit": {"order": 26, "text": "适配复制模式下的多显示器", "type": "bool", "value": true},

@@ -17,11 +17,13 @@ if __package__:
     from .pricing import USAGE_PERIODS, estimate, period_costs
     from .displays import display_areas
     from .antigravity import AntigravityUsage
+    from .ag_quota import DesktopQuota
     from .timing import Timing, start_control
 else:
     from pricing import USAGE_PERIODS, estimate, period_costs
     from displays import display_areas
     from antigravity import AntigravityUsage
+    from ag_quota import DesktopQuota
     from timing import Timing, start_control
 
 
@@ -341,7 +343,7 @@ class Collector:
                 "quotaAt": at, "quotaSource": source, "groups": groups}
 
 
-def retain_usage(current, previous):
+def retain_usage(current, previous, desktop=None):
     """Keep each provider's last readable fields through startup and failed reads."""
     result = current.copy()
     has_history = bool(current.get("codexAt"))
@@ -365,6 +367,12 @@ def retain_usage(current, previous):
     if not current.get("antigravity"):
         result["antigravity"] = previous.get("antigravity")
     result["agAvailable"] = bool(current.get("antigravity"))
+    # A fresh transcript does not imply a successful account quota refresh.
+    cached = previous.get("agQuota")
+    if desktop and desktop[2]:
+        result["agQuota"] = {"at": desktop[0], "groups": desktop[2], "stale": False}
+    elif cached:
+        result["agQuota"] = dict(cached, stale=True)
     return result
 
 
@@ -480,11 +488,15 @@ def main():
         if not args.once:
             stop_path.unlink(missing_ok=True)
         account = Account()
+        desktop = DesktopQuota()
         timing = Timing()
         control = None
         if not args.once:
             control = start_control(timing)
             threading.Thread(target=account.poll, args=(timing,), daemon=True).start()
+            threading.Thread(target=desktop.poll, args=(timing,), daemon=True).start()
+        else:
+            desktop.refresh()
         collector = Collector()
         previous = last_snapshot(targets)
         if not args.once:
@@ -501,7 +513,7 @@ def main():
                         pass
                 previous = early
         while True:
-            state = retain_usage(collector.snapshot(account, timing.quota_minutes), previous)
+            state = retain_usage(collector.snapshot(account, timing.quota_minutes), previous, desktop.latest)
             previous = state
             state["displayAreas"] = display_areas()
             state.update(timingControl=control, syncSeconds=timing.sync_seconds, quotaMinutes=timing.quota_minutes)

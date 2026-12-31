@@ -316,7 +316,7 @@ window.wallpaperPropertyListener = {
     if (p.orbitglow) {
       const enabled = String(p.orbitglow.value) === "true";
       document.body.classList.toggle("orbit-off", !enabled);
-      if (!enabled) document.querySelector(".orbit-wave")?.classList.remove("radiate");
+      if (!enabled) document.querySelectorAll(".orbit-wave").forEach(el => el.classList.remove("radiate"));
     }
     if (p.petguides) document.querySelector(".dock").style.visibility = String(p.petguides.value) === "true" ? "visible" : "hidden";
     if (p.titlesize) {
@@ -458,7 +458,7 @@ function ring(radius, style) {
   return circle;
 }
 // Keep the dial mounted across refreshes so its lights never jump back to the start.
-function addOrbitGlow(dial, count) {
+function addOrbitGlow(dial, count, prefix) {
   function svg(parent, tag, attrs = {}) {
     const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
@@ -471,7 +471,7 @@ function addOrbitGlow(dial, count) {
     }
   }
   const defs = svg(dial, "defs");
-  const haze = svg(defs, "radialGradient", {id:"orbit-haze"});
+  const haze = svg(defs, "radialGradient", {id:prefix+"orbit-haze"});
   stops(haze, [[0,1],[.14,.96],[.29,.52],[.55,.16],[1,0]]);
   const art = svg(dial, "g", {class:"orbit-glow", stroke:"none"});
   svg(art, "circle", {class:"orbit-wave", cx:50, cy:50, r:45, stroke:"white"});
@@ -482,15 +482,15 @@ function addOrbitGlow(dial, count) {
     const x = 50 + radius * Math.cos(span);
     const y = 50 + radius * Math.sin(span) * (outer ? -1 : 1);
     const gradient = svg(defs, "linearGradient", {
-      id:id+"-trail", gradientUnits:"userSpaceOnUse", x1:x, y1:y, x2:50+radius, y2:50
+      id:prefix+id+"-trail", gradientUnits:"userSpaceOnUse", x1:x, y1:y, x2:50+radius, y2:50
     });
     stops(gradient, [[0,0],[.16,.075],[.37,.26],[.65,.59],[.85,.9],[1,1]]);
     const d = "M"+x+" "+y+" A"+radius+" "+radius+" 0 0 "+(outer?1:0)+" "+(50+radius)+" 50";
     for (const [width, opacity] of [[5,.07],[3.4,.12],[2.25,.95]]) {
-      svg(group, "path", {d, opacity, stroke:"url(#"+id+"-trail)", "stroke-width":width, "stroke-linecap":"round"});
+      svg(group, "path", {d, opacity, stroke:"url(#"+prefix+id+"-trail)", "stroke-width":width, "stroke-linecap":"round"});
     }
     const tip = svg(group, "g", {transform:"translate("+(50+radius)+" 50) scale(1.37)"});
-    svg(tip, "circle", {class:"orbit-halo", fill:"url(#orbit-haze)", r:outer?5.7:4.9});
+    svg(tip, "circle", {class:"orbit-halo", fill:"url(#"+prefix+"orbit-haze)", r:outer?5.7:4.9});
     svg(tip, "circle", {fill:"white", r:outer?1.42:1.28});
   }
   light(44.75, 1.03, true);
@@ -513,7 +513,7 @@ function buildDial(area, count) {
     item.innerHTML = '<div class="qhead"><span></span><b></b></div><div class="reset"></div>';
     legend.appendChild(item);
   }
-  addOrbitGlow(dial, count);
+  addOrbitGlow(dial, count, area.id + "-");
   area.replaceChildren(dial, legend);
   return dial;
 }
@@ -525,17 +525,17 @@ function replay(el, name) {
   el.onanimationend = () => el.classList.remove(name);
 }
 
-let quotaKey = "";
-function quotas(groups, now, source, observed) {
+const quotaKeys = new Map();
+function quotas(groups, now, source, observed, prefix = "") {
   const page = groups.length ? Math.floor(now / 10) % groups.length : 0;
   const group = groups[page];
   const key = JSON.stringify([group, page, groups.length, source, observed, group?.windows.map(w => !!w.reset && w.reset <= now)]);
-  if (key === quotaKey) return;
-  quotaKey = key;
+  if (key === quotaKeys.get(prefix)) return;
+  quotaKeys.set(prefix, key);
   const plan = [group?.plan, group?.name, groups.length > 1 ? (page+1) + "/" + groups.length : ""].filter(Boolean).join(" · ").toUpperCase();
-  change("plan", plan || "LIMITS");
-  $("plan").title = plan;
-  const area = $("windows");
+  change(prefix + "plan", plan || "LIMITS");
+  $(prefix + "plan").title = plan;
+  const area = $(prefix + "windows");
   if (!group?.windows.length) {
     const msg = document.createElement("div"); msg.className = "missing";
     msg.textContent = group?.credits || (snapshot ? "Quota unavailable" : "Waiting for quota data");
@@ -564,8 +564,8 @@ function quotas(groups, now, source, observed) {
       replay(arc, "sweep");
     }
     const item = items[i];
-    const prefix = windows.length === 1 ? "" : i === 0 ? "Outer · " : "Inner · ";
-    item.querySelector("span").textContent = prefix + windowLabel(w.minutes, w.slot);
+    const ringLabel = windows.length === 1 ? "" : i === 0 ? "Outer · " : "Inner · ";
+    item.querySelector("span").textContent = ringLabel + windowLabel(w.minutes, w.slot);
     motion.number(item.querySelector("b"), Number(w.left.toFixed(1)) + "%", sameWindow);
     item.querySelector(".reset").textContent = resetText(w.reset, now);
     item.title = (source || "") + (observed ? " · " + new Date(observed * 1000).toLocaleString("en-US") : "");
@@ -627,7 +627,16 @@ function showUsage(provider, prefix, unit) {
   showCost(days.length ? cost : null, prefix);
 }
 function showAntigravity(ag, date) {
-  const today = ag.dailyUsage[ag.dailyUsage.length - 1];
+  const today = ag.dailyUsage?.[ag.dailyUsage.length - 1];
+  if (!today) {
+    change("ag-period", "TODAY");
+    change("ag-count", "—");
+    $("ag-count").title = "";
+    change("ag-unit", "Waiting for local usage");
+    change("ag-heading", "ANTIGRAVITY USAGE");
+    showUsage(ag, "ag-", "tokens");
+    return;
+  }
   const localDay = date.getFullYear() + "-" + pad(date.getMonth()+1) + "-" + pad(date.getDate());
   change("ag-period", today.date === localDay ? "TODAY" : today.date);
   const unit = Number.isSafeInteger(today.tokens) ? "tokens" : "responses";
@@ -639,6 +648,9 @@ function showAntigravity(ag, date) {
   $("ag-bars").setAttribute("aria-label", "Antigravity " + unit + " over the last " + usageDays + " local calendar days");
   showUsage(ag, "ag-", unit);
 }
+function snapshotTime(stamp) {
+  return new Date(stamp * 1000).toLocaleString("en-US", {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+}
 function tick() {
   if (paused) return;
   const date = new Date(), now = Math.floor(date.getTime() / 1000);
@@ -646,14 +658,26 @@ function tick() {
   const heartbeatGrace = Math.max(offlineSeconds, 2 * Math.max(syncSeconds, snapshot?.syncSeconds || 0) + 5);
   const live = recent(snapshot?.at, now, heartbeatGrace);
   const available = !!(snapshot?.codexReadAt || snapshot?.codexAt || snapshot?.quotaAt || Number.isSafeInteger(snapshot?.totalTokens));
-  const ag = snapshot?.antigravity?.dailyUsage?.length && Number.isSafeInteger(snapshot.antigravity.totalResponses) ? snapshot.antigravity : null;
+  const quota = snapshot?.agQuota;
+  const hasQuota = !!quota?.groups?.length;
+  const history = snapshot?.antigravity;
+  const ag = history?.dailyUsage?.length && Number.isSafeInteger(history.totalResponses) ? history : (hasQuota ? {} : null);
+  document.body.classList.toggle("has-ag-quota", hasQuota);
+  document.querySelector(".ag-quota").hidden = !hasQuota;
+  const lastQuota = hasQuota && (!live || quota.stale || !recent(quota.at, now, (snapshot.quotaMinutes || quotaMinutes) * 60 + 60));
+  if (hasQuota) {
+    quotas(quota.groups, now, "Antigravity Desktop", quota.at, "ag-");
+    const note = lastQuota ? "Snapshot " + snapshotTime(quota.at) : "";
+    if ($("ag-qnote").textContent !== note) $("ag-qnote").textContent = note;
+  }
   const mode = available ? (ag ? "both" : "codex") : (ag ? "antigravity" : "idle");
   document.body.dataset.mode = mode;
   document.body.classList.toggle("live", live);
   scheduleReads();
   const codexQuiet = available && (!live || snapshot.codexAvailable === false ||
     !recent(snapshot.codexAt || snapshot.quotaAt || snapshot.codexReadAt, now, idleMinutes * 60));
-  const agQuiet = ag && (!live || snapshot.agAvailable === false || !recent(ag.observedAt, now, idleMinutes * 60));
+  const agQuiet = ag && (ag.observedAt ? (!live || snapshot.agAvailable === false ||
+    !recent(ag.observedAt, now, idleMinutes * 60)) : lastQuota);
   document.body.classList.toggle("codex-quiet", !!codexQuiet);
   document.body.classList.toggle("ag-quiet", !!agQuiet);
   change("status", (!live || (codexQuiet || !available) && (agQuiet || !ag)) ? "Last known" :
@@ -663,7 +687,7 @@ function tick() {
   if (available) document.querySelector("[data-setting=brandtext]").title =
     activityLabel("Codex", snapshot.codexAt || snapshot.quotaAt || snapshot.codexReadAt, codexQuiet);
   if (ag) {
-    $("provider-brand").title = activityLabel("Antigravity", ag.observedAt, agQuiet);
+    $("provider-brand").title = activityLabel("Antigravity", ag.observedAt || quota?.at, agQuiet);
     showAntigravity(ag, date);
   }
   change("ag-mark-title", ag ? $("provider-brand").title : "Antigravity · Waiting for first sync");
@@ -684,7 +708,7 @@ function tick() {
   change("synctime", footer ? time(footer) + ":" + pad(footer.getSeconds()) : "--:--:--");
   $("synctime").title = footer ? "Last local sync · " + footer.toLocaleString("en-US") : "Last local sync";
   const note = $("qnote");
-  if (note) note.textContent = observed && cached ? "Snapshot " + new Date(observed*1000).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
+  if (note) note.textContent = observed && cached ? "Snapshot " + snapshotTime(observed) : "";
 }
 fitDisplay(); move(); tick(); refresh();
 setInterval(tick, 1000);
