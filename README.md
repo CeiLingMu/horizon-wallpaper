@@ -18,7 +18,7 @@ Select **Horizon** in the Installed tab and edit its properties in the right-han
 
 The clock uses system time by default. **Use custom UTC offset** switches the header clock and date to a fixed UTC offset in minutes (for example, 330 for UTC+05:30). Turn it off to return to local time. **Show clock and date** controls visibility. Quota resets and sync timestamps always use local time.
 
-**Drift particles** adds a sparse layer of drifting white stars. **Spark bar glow** sweeps a highlight across the newest bar in each usage chart every 3.2 seconds. Both switches are on by default and work independently of mouse parallax and sync. The effects pause with Wallpaper Engine and respect reduced motion.
+**Drift particles** adds a sparse layer of drifting white stars. **Spark bar glow** sweeps a highlight across the newest bar in each usage chart every 3.2 seconds. **Orbit Glow** adds a clockwise light to the outer quota ring (7 seconds per turn) and a counterclockwise light to the inner ring (10.5 seconds). A single ripple marks a change in remaining quota. Turn it off to restore the original rotating marker. All three switches are on by default and work independently of mouse parallax and sync. The effects pause with Wallpaper Engine and respect reduced motion.
 
 **AI usage period** selects **7 days** (default), **14 days** or **30 days**. Both platforms use the same period on each wallpaper. The chart, total, estimated cost and pricing coverage include today and the previous local calendar dates, with today on the right. Each snapshot stores all three estimates so switching periods also works offline. Hover over the chart total for lifetime usage. Older snapshots show a dash for periods that require more data until the updated helper syncs.
 

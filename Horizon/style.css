@@ -208,3 +208,29 @@ body[data-mode="both"] #provider-brand{font-weight:400}
   17%{opacity:1}
   34%,100%{opacity:0;transform:translate(var(--drift),var(--rise)) scale(.5)}
 }
+
+/* Orbit Glow runs independently of quota polling. Disabling it restores the original marker. */
+.orbit-glow{display:none;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+  body:not(.orbit-off) .quota-dial{overflow:visible}
+  body:not(.orbit-off) .dial-orbit{display:none}
+  body:not(.orbit-off) .dial-scale{stroke-width:1.65;stroke-opacity:.58}
+  body:not(.orbit-off) .dial-arc{stroke-opacity:.92}
+  body:not(.orbit-off) .orbit-glow{display:inline}
+  .orbit-light,.orbit-wave{transform-origin:50px 50px}
+  .orbit-outer{animation:orbit-clockwise 7s linear infinite}
+  .orbit-inner{animation:orbit-counter 10.5s linear infinite}
+  .orbit-halo{animation:orbit-breathe 3.5s ease-in-out -.557s infinite}
+  .orbit-inner .orbit-halo{animation-delay:-2.943s}
+  .orbit-wave{opacity:0;fill:none}
+  .orbit-wave.radiate{animation:orbit-ripple 1.48s linear}
+}
+@keyframes orbit-clockwise{from{transform:rotate(39deg)}to{transform:rotate(399deg)}}
+@keyframes orbit-counter{from{transform:rotate(222deg)}to{transform:rotate(-138deg)}}
+@keyframes orbit-breathe{0%,100%{opacity:.92}50%{opacity:.6}}
+@keyframes orbit-ripple{
+  0%{transform:scale(1);opacity:0;stroke-width:1.55}
+  12.5%{transform:scale(1.055);opacity:.54;stroke-width:1.4}
+  50%{transform:scale(1.189);opacity:.22;stroke-width:1.04}
+  100%{transform:scale(1.278);opacity:0;stroke-width:.73}
+}

@@ -271,6 +271,11 @@ window.wallpaperPropertyListener = {
     if (p.strength) strength = Math.max(0, Math.min(30, Number(p.strength.value) || 0));
     if (p.driftparticles) drift(String(p.driftparticles.value) === "true");
     if (p.sparkglow) document.body.classList.toggle("spark-off", String(p.sparkglow.value) !== "true");
+    if (p.orbitglow) {
+      const enabled = String(p.orbitglow.value) === "true";
+      document.body.classList.toggle("orbit-off", !enabled);
+      if (!enabled) document.querySelector(".orbit-wave")?.classList.remove("radiate");
+    }
     if (p.petguides) document.querySelector(".dock").style.visibility = String(p.petguides.value) === "true" ? "visible" : "hidden";
     for (const label of editableLabels) {
       const setting = p[label.dataset.setting];
@@ -399,6 +404,74 @@ function ring(radius, style) {
   circle.setAttribute("class", style);
   return circle;
 }
+// Keep the dial mounted across refreshes so its lights never jump back to the start.
+function addOrbitGlow(dial, count) {
+  function svg(parent, tag, attrs = {}) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    parent.appendChild(el);
+    return el;
+  }
+  function stops(gradient, values) {
+    for (const [offset, opacity] of values) {
+      svg(gradient, "stop", {offset, "stop-color":"white", "stop-opacity":opacity});
+    }
+  }
+  const defs = svg(dial, "defs");
+  const haze = svg(defs, "radialGradient", {id:"orbit-haze"});
+  stops(haze, [[0,1],[.14,.96],[.29,.52],[.55,.16],[1,0]]);
+  const art = svg(dial, "g", {class:"orbit-glow", stroke:"none"});
+  svg(art, "circle", {class:"orbit-wave", cx:50, cy:50, r:45, stroke:"white"});
+
+  function light(radius, span, outer) {
+    const id = outer ? "orbit-outer" : "orbit-inner";
+    const group = svg(art, "g", {class:"orbit-light " + id});
+    const x = 50 + radius * Math.cos(span);
+    const y = 50 + radius * Math.sin(span) * (outer ? -1 : 1);
+    const gradient = svg(defs, "linearGradient", {
+      id:id+"-trail", gradientUnits:"userSpaceOnUse", x1:x, y1:y, x2:50+radius, y2:50
+    });
+    stops(gradient, [[0,0],[.16,.075],[.37,.26],[.65,.59],[.85,.9],[1,1]]);
+    const d = "M"+x+" "+y+" A"+radius+" "+radius+" 0 0 "+(outer?1:0)+" "+(50+radius)+" 50";
+    for (const [width, opacity] of [[5,.07],[3.4,.12],[2.25,.95]]) {
+      svg(group, "path", {d, opacity, stroke:"url(#"+id+"-trail)", "stroke-width":width, "stroke-linecap":"round"});
+    }
+    const tip = svg(group, "g", {transform:"translate("+(50+radius)+" 50) scale(1.37)"});
+    svg(tip, "circle", {class:"orbit-halo", fill:"url(#orbit-haze)", r:outer?5.7:4.9});
+    svg(tip, "circle", {fill:"white", r:outer?1.42:1.28});
+  }
+  light(44.75, 1.03, true);
+  if (count > 1) light(20.9, 1.34, false);
+}
+
+function buildDial(area, count) {
+  const dial = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  dial.setAttribute("viewBox", "0 0 100 100");
+  dial.setAttribute("class", "quota-dial");
+  dial.setAttribute("aria-hidden", "true");
+  dial.append(ring(48, "dial-scale"), ring(48, "dial-orbit"));
+  const legend = document.createElement("div");
+  legend.className = "quota-legend";
+  for (let i = 0; i < count; i++) {
+    const radius = 39 - i * 12;
+    dial.append(ring(radius, "dial-track"), ring(radius, "dial-arc"));
+    const item = document.createElement("div");
+    item.className = "window";
+    item.innerHTML = '<div class="qhead"><span></span><b></b></div><div class="reset"></div>';
+    legend.appendChild(item);
+  }
+  addOrbitGlow(dial, count);
+  area.replaceChildren(dial, legend);
+  return dial;
+}
+
+function replay(el, name) {
+  el.classList.remove(name);
+  el.getBoundingClientRect();
+  el.classList.add(name);
+  el.onanimationend = () => el.classList.remove(name);
+}
+
 let quotaKey = "";
 function quotas(groups, now, source, observed) {
   const page = groups.length ? Math.floor(now / 10) % groups.length : 0;
@@ -410,47 +483,43 @@ function quotas(groups, now, source, observed) {
   change("plan", plan || "LIMITS");
   $("plan").title = plan;
   const area = $("windows");
-  const priorArcs = new Map(Array.from(area.querySelectorAll(".dial-arc"), arc =>
-    [arc.dataset.window, arc.getAttribute("stroke-dasharray")]));
-  area.replaceChildren();
   if (!group?.windows.length) {
     const msg = document.createElement("div"); msg.className = "missing";
     msg.textContent = group?.credits || (snapshot ? "Quota unavailable" : "Waiting for quota data");
-    area.appendChild(msg); return;
+    area.replaceChildren(msg); return;
   }
-  const dial = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  dial.setAttribute("viewBox", "0 0 100 100");
-  dial.setAttribute("class", "quota-dial");
-  dial.setAttribute("aria-hidden", "true");
-  dial.appendChild(ring(48, "dial-scale"));
-  dial.appendChild(ring(48, "dial-orbit"));
-  const legend = document.createElement("div");
-  legend.className = "quota-legend";
-  area.append(dial, legend);
   const windows = [...group.windows].sort((a, b) => (a.minutes || Infinity) - (b.minutes || Infinity));
+  let dial = area.querySelector(".quota-dial");
+  if (!dial || dial.querySelectorAll(".dial-arc").length !== windows.length) {
+    dial = buildDial(area, windows.length);
+  }
+  const arcs = dial.querySelectorAll(".dial-arc");
+  const items = area.querySelectorAll(".window");
+  let changed = false;
   windows.forEach((w, i) => {
-    const radius = 39 - i * 12;
-    dial.appendChild(ring(radius, "dial-track"));
-    const arc = ring(radius, "dial-arc");
-    arc.dataset.window = [group.name, w.slot, w.minutes].join("/");
-    const before = priorArcs.get(arc.dataset.window) || "0 100";
+    const arc = arcs[i];
+    const identity = JSON.stringify([group.name, group.plan, page, w.slot, w.minutes]);
+    const sameWindow = identity === arc.dataset.window;
+    const before = arc.getAttribute("stroke-dasharray");
     const after = w.left + " 100";
-    arc.setAttribute("stroke-dasharray", after);
-    if (before !== after) {
-      arc.style.setProperty("--arc-from", before);
-      arc.classList.add("sweep");
+    if (!sameWindow || before !== after) {
+      // Initial load and rotating between quota groups are not usage changes.
+      if (sameWindow) changed = true;
+      arc.dataset.window = identity;
+      arc.style.setProperty("--arc-from", sameWindow ? before : "0 100");
+      arc.setAttribute("stroke-dasharray", after);
+      replay(arc, "sweep");
     }
-    dial.appendChild(arc);
-    const item = document.createElement("div");
-    item.className = "window";
-    item.innerHTML = '<div class="qhead"><span></span><b></b></div><div class="reset"></div>';
+    const item = items[i];
     const prefix = windows.length === 1 ? "" : i === 0 ? "Outer · " : "Inner · ";
     item.querySelector("span").textContent = prefix + windowLabel(w.minutes, w.slot);
     item.querySelector("b").textContent = Number(w.left.toFixed(1)) + "%";
     item.querySelector(".reset").textContent = resetText(w.reset, now);
     item.title = (source || "") + (observed ? " · " + new Date(observed * 1000).toLocaleString("en-US") : "");
-    legend.appendChild(item);
   });
+  if (changed && !reducedMotion.matches && !document.body.classList.contains("orbit-off")) {
+    replay(dial.querySelector(".orbit-wave"), "radiate");
+  }
 }
 function updateClock(date) {
   if (customZone) {
