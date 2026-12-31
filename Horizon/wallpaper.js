@@ -62,6 +62,117 @@ window.addEventListener("mousemove", e => {
 document.addEventListener("mouseleave", () => point(0, 0));
 window.addEventListener("resize", () => { fitDisplay(); move(); });
 reducedMotion.addEventListener?.("change", move);
+
+// Drift uses a small set of pre-rendered light sprites and a capped frame rate.
+const drift = (() => {
+  const canvas = $("drift");
+  const ctx = canvas.getContext("2d");
+  let enabled = true, request = 0, last = 0, elapsed = 0;
+  let width = 0, height = 0, count = 0;
+  let seed = 48274;
+  function random() {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const stars = Array.from({length:119}, (_, i) => ({
+    x:random(), y:random(), phase:random()*2*Math.PI, speed:.55+random()*.88,
+    depth:random()**2.2, wobble:6+random()*19, sparkle:i%11===0
+  }));
+  const sprite = document.createElement("canvas");
+  sprite.width = sprite.height = 64;
+  const brush = sprite.getContext("2d");
+  const glow = brush.createRadialGradient(32,32,0,32,32,32);
+  glow.addColorStop(0, "rgba(255,255,255,.84)");
+  glow.addColorStop(.26, "rgba(238,246,255,.31)");
+  glow.addColorStop(1, "rgba(226,239,255,0)");
+  brush.fillStyle = glow;
+  brush.fillRect(0,0,64,64);
+  brush.fillStyle = "#fff";
+  brush.beginPath();
+  brush.arc(32,32,7.5,0,Math.PI*2);
+  brush.fill();
+
+  function resize() {
+    width = innerWidth;
+    height = innerHeight;
+    // Keep the canvas bounded even on a high-DPI or spanned desktop.
+    const scale = Math.min(2, devicePixelRatio, Math.sqrt(3840*2160 / Math.max(1,width*height)));
+    canvas.width = Math.round(width*scale);
+    canvas.height = Math.round(height*scale);
+    ctx.setTransform(scale,0,0,scale,0,0);
+    ctx.fillStyle = "#fff";
+    count = Math.round(.62*Math.min(192,Math.max(60,width*height/10600)));
+  }
+  function draw(t) {
+    ctx.clearRect(0,0,width,height);
+    for (let i=0; i<count; i++) {
+      const p = stars[i];
+      const distance = t*p.speed*(3+11*p.depth);
+      const x = (p.x*(width+80)+distance*.52+p.wobble*Math.sin(t*.29+p.phase)+40)%(width+80)-40;
+      const y = (p.y*(height+80)-distance%(height+80)+height+80)%(height+80)-40;
+      const mask = Math.min(1,(y/height-.055)/.12,(.79-y/height)/.27);
+      if (!(mask>0)) continue;
+      const wave = .5+.5*Math.cos(p.phase+t*(.75+p.speed*.58));
+      const r = (.65+1.25*p.depth)*.81;
+      const alpha = mask*(.25+.72*wave)*.76;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(sprite,x-4*r,y-4*r,8*r,8*r);
+      if (!p.sparkle || wave < .61) continue;
+      ctx.globalAlpha = alpha*wave**7;
+      const s = 4+r;
+      ctx.beginPath();
+      ctx.moveTo(x-s,y); ctx.lineTo(x-.75,y-.75); ctx.lineTo(x,y-s*.82);
+      ctx.lineTo(x+.75,y-.75); ctx.lineTo(x+s,y); ctx.lineTo(x+.75,y+.75);
+      ctx.lineTo(x,y+s*.82); ctx.lineTo(x-.75,y+.75); ctx.fill();
+    }
+  }
+  function animate(ts) {
+    request = requestAnimationFrame(animate);
+    if (last && ts-last<32) return;
+    if (last) elapsed += Math.min(.1,(ts-last)/1000);
+    last = ts;
+    draw(elapsed);
+  }
+  function update(value = enabled) {
+    enabled = value;
+    canvas.hidden = !enabled || reducedMotion.matches;
+    if (canvas.hidden || paused || document.hidden) {
+      cancelAnimationFrame(request);
+      request = last = 0;
+      return;
+    }
+    if (!request) {
+      resize();
+      request = requestAnimationFrame(animate);
+    }
+  }
+  window.addEventListener("resize", () => { if (request) resize(); });
+  document.addEventListener("visibilitychange", () => update());
+  reducedMotion.addEventListener?.("change", () => update());
+  update();
+  return update;
+})();
+
+function addSpark(bar) {
+  const cap = document.createElement("span");
+  cap.className = "spark-cap";
+  cap.setAttribute("aria-hidden", "true");
+  const glint = document.createElement("span");
+  glint.className = "spark-glint";
+  cap.append(glint);
+  for (let i=0; i<5; i++) {
+    const mote = document.createElement("span");
+    mote.className = "spark-mote";
+    const start = .15+i*.118;
+    mote.style.left = ((1-Math.cos(Math.PI*start/.74))*50)+"%";
+    mote.style.setProperty("--start", (start*3.2)+"s");
+    mote.style.setProperty("--rise", -(9+i*7%13)+"px");
+    mote.style.setProperty("--drift", (i*5%9-3)+"px");
+    cap.append(mote);
+  }
+  bar.append(cap);
+}
+
 let requestedImage = "", imageGeneration = 0, currentBlob = "", failedWith = null;
 function imageUrl(value) {
   // Wallpaper Engine can pass an encoded drive prefix, e.g. C%3A/Pictures/a%20b.png.
@@ -158,6 +269,8 @@ window.wallpaperPropertyListener = {
     if (p.backgroundimage) setBackground(p.backgroundimage.value);
     if (p.parallax) parallax = p.parallax.value === true || p.parallax.value === "true";
     if (p.strength) strength = Math.max(0, Math.min(30, Number(p.strength.value) || 0));
+    if (p.driftparticles) drift(String(p.driftparticles.value) === "true");
+    if (p.sparkglow) document.body.classList.toggle("spark-off", String(p.sparkglow.value) !== "true");
     if (p.petguides) document.querySelector(".dock").style.visibility = String(p.petguides.value) === "true" ? "visible" : "hidden";
     for (const label of editableLabels) {
       const setting = p[label.dataset.setting];
@@ -189,6 +302,7 @@ window.wallpaperPropertyListener = {
   },
   setPaused(value) {
     paused = value;
+    drift();
     document.body.classList.toggle("paused", value);
     if (!value) { move(); refresh(); tick(); }
   }
@@ -231,6 +345,7 @@ function setUsageDays(value) {
   for (const prefix of ["", "ag-"]) {
     const chart = $(prefix + "bars");
     chart.replaceChildren(...Array.from({length:days}, () => document.createElement("i")));
+    addSpark(chart.lastElementChild);
     chart.style.columnGap = (11.2 / days) + "%";
     change(prefix + "period-label", days + " DAYS");
     change(prefix + "cost-label", days + "-DAY API EST.");
@@ -252,6 +367,7 @@ function plot(usage, prefix, unit) {
   Array.from(nodes).forEach((bar, n) => {
     const day = usage[n];
     const value = day?.[unit] || 0;
+    if (n === nodes.length-1) bar.classList.toggle("has-sample", !!day && Number.isFinite(day[unit]));
     bar.style.height = value ? Math.min(100, value / Math.max(1, top) * 100) + "%" : "2px";
     bar.style.opacity = value ? ".95" : ".28";
     bar.title = day ? day.date + " · " + value.toLocaleString("en") + " " + unit : "Daily usage unavailable";

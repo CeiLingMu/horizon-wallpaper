@@ -167,3 +167,44 @@ body[data-mode="both"] #provider-brand{font-weight:400}
   body[data-mode="both"] .dock{grid-column:3;grid-row:2}
   .dock{min-height:42px}
 }
+
+/* Drift stays behind the HUD. Spark follows the newest bar without resizing it. */
+#drift{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+:is(#bars,#ag-bars) i:last-child{position:relative}
+.spark-cap{display:none}
+@media (prefers-reduced-motion:no-preference){
+  body:not(.spark-off) :is(#bars,#ag-bars) i{background:linear-gradient(#fff,#fffc 32%,#fffa)}
+  body:not(.spark-off) :is(#bars,#ag-bars) i.has-sample{background:linear-gradient(#fff 9%,#fffe 28%,#fffa)}
+  #bars{--phase:-.576s}
+  #ag-bars{--phase:-1.824s}
+  body:not(.spark-off) .has-sample .spark-cap{
+    display:block;position:absolute;top:0;left:0;width:100%;height:2px;pointer-events:none;
+    background:white;box-shadow:0 -1px 8px 1.5px #fff;
+    animation:spark-pulse 3.2s ease-in-out var(--phase) infinite
+  }
+  .spark-glint{
+    position:absolute;top:-1px;transform:translate(-50%,-50%);width:31px;height:29px;
+    background:radial-gradient(ellipse,white 0% 8%,#fffe 10%,#eef7ff5c 33%,transparent 70%);
+    animation:spark-sweep 3.2s ease-in-out var(--phase) infinite
+  }
+  .spark-glint::before,.spark-glint::after{
+    content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:140%;height:2px;
+    background:linear-gradient(90deg,transparent,white 46% 54%,transparent)
+  }
+  .spark-glint::after{width:77%;height:1.5px;transform:translate(-50%,-50%) rotate(90deg)}
+  .spark-mote{
+    position:absolute;top:0;width:2.3px;height:2.3px;border-radius:50%;background:white;opacity:0;
+    box-shadow:0 0 4px white;animation:spark-rise 3.2s linear calc(var(--phase) + var(--start)) infinite
+  }
+}
+@keyframes spark-pulse{0%,74%,100%{opacity:.45}37%{opacity:1}}
+@keyframes spark-sweep{
+  0%{left:0;opacity:0;animation-timing-function:ease-in}
+  37%{left:50%;opacity:1;animation-timing-function:ease-out}
+  74%,100%{left:100%;opacity:0}
+}
+@keyframes spark-rise{
+  0%{opacity:0;transform:translate(0,0) scale(1.15)}
+  17%{opacity:1}
+  34%,100%{opacity:0;transform:translate(var(--drift),var(--rise)) scale(.5)}
+}
