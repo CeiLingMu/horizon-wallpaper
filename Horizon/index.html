@@ -8,7 +8,7 @@
 </head>
 <body data-mode="idle">
   <div class="scene" aria-hidden="true"><img id="landscape" src="assets/horizon.png" alt=""></div>
-  <div class="shade"></div>
+  <canvas id="aurora" width="720" height="406" aria-hidden="true"></canvas><div class="shade"></div>
   <canvas id="drift" aria-hidden="true"></canvas>
   <div class="hud-frame">
   <main>
@@ -37,6 +37,11 @@
           <div class="heading"><h2 data-setting="taskslabel">TASKS</h2></div>
           <div class="reading"><strong id="count">—</strong><span class="unit" id="task-unit">ACTIVE</span></div>
           <div class="detail taskname" id="task">Waiting for local sync</div>
+        <div id="waveSpace"><svg id="waveform" viewBox="0 0 420 48" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="waveFade"><stop stop-color="white" stop-opacity="0"/><stop offset=".15" stop-color="white"/><stop offset=".86" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs>
+          <g fill="none" stroke="url(#waveFade)" stroke-linecap="round" stroke-linejoin="round"><path id="backWave"/><path id="echoWave"/><path id="frontWave"/></g>
+          <circle id="tracePoint" r="2.7" fill="#fff"/>
+        </svg></div>
         </section>
         <section class="activity">
           <div class="heading"><h2 data-setting="activitylabel">TOKEN USAGE</h2></div>
@@ -73,6 +78,7 @@
   </main>
   <p id="image-error" role="status" hidden></p>
   </div>
+  <script src="motion.js"></script>
   <script src="wallpaper.js"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@ let syncSeconds = 5, quotaMinutes = 5, idleMinutes = 10, offlineSeconds = 35;
 let refreshTimer, refreshMs, receivedTiming = false, sendingTiming = false, appliedTiming = "";
 const editableLabels = document.querySelectorAll("[data-setting]");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const motion = createHorizonMotion(photo, reducedMotion);
 const hudFrame = document.querySelector(".hud-frame");
 const scene = document.querySelector(".scene");
 let cloneFit = true, fullImage = false, layoutKey = "";
@@ -263,6 +264,7 @@ async function sendTiming() {
 }
 window.wallpaperPropertyListener = {
   applyUserProperties(p) {
+    motion.configure(p);
     if (p.clonefit) cloneFit = String(p.clonefit.value) === "true";
     if (p.fullimage) fullImage = String(p.fullimage.value) === "true";
     if (p.clonefit || p.fullimage) fitDisplay();
@@ -307,6 +309,7 @@ window.wallpaperPropertyListener = {
   },
   setPaused(value) {
     paused = value;
+    motion.setPaused(value);
     drift();
     document.body.classList.toggle("paused", value);
     if (!value) { move(); refresh(); tick(); }
@@ -336,8 +339,10 @@ window.redshiftUpdate = data => {
   sendTiming();
   tick();
 };
+const rollingFields = new Set(["tokens","ag-tokens","cost-value","ag-cost-value","count","ag-count"]);
 function change(id, value, animate = false) {
   const el = $(id);
+  if (rollingFields.has(id)) return motion.number(el, value);
   if (el.textContent === value) return;
   el.textContent = value;
   if (animate) { el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); }
@@ -372,7 +377,10 @@ function plot(usage, prefix, unit) {
   Array.from(nodes).forEach((bar, n) => {
     const day = usage[n];
     const value = day?.[unit] || 0;
-    if (n === nodes.length-1) bar.classList.toggle("has-sample", !!day && Number.isFinite(day[unit]));
+    if (n === nodes.length-1) {
+      bar.classList.toggle("has-sample", !!day && Number.isFinite(day[unit]));
+      motion.usage(bar, day, unit);
+    }
     bar.style.height = value ? Math.min(100, value / Math.max(1, top) * 100) + "%" : "2px";
     bar.style.opacity = value ? ".95" : ".28";
     bar.title = day ? day.date + " · " + value.toLocaleString("en") + " " + unit : "Daily usage unavailable";
@@ -513,7 +521,7 @@ function quotas(groups, now, source, observed) {
     const item = items[i];
     const prefix = windows.length === 1 ? "" : i === 0 ? "Outer · " : "Inner · ";
     item.querySelector("span").textContent = prefix + windowLabel(w.minutes, w.slot);
-    item.querySelector("b").textContent = Number(w.left.toFixed(1)) + "%";
+    motion.number(item.querySelector("b"), Number(w.left.toFixed(1)) + "%", sameWindow);
     item.querySelector(".reset").textContent = resetText(w.reset, now);
     item.title = (source || "") + (observed ? " · " + new Date(observed * 1000).toLocaleString("en-US") : "");
   });
@@ -580,7 +588,7 @@ function showAntigravity(ag, date) {
   const unit = Number.isSafeInteger(today.tokens) ? "tokens" : "responses";
   const amount = today[unit];
   change("ag-unit", "Antigravity " + unit);
-  change("ag-count", Intl.NumberFormat("en", {notation:"compact",maximumFractionDigits:1}).format(amount));
+  change("ag-count", Intl.NumberFormat("en", {notation:"compact",maximumFractionDigits:1,minimumFractionDigits:amount>=1000?1:0}).format(amount));
   $("ag-count").title = amount.toLocaleString("en") + " " + unit;
   change("ag-heading", unit === "tokens" ? "ANTIGRAVITY TOKEN USAGE" : "ANTIGRAVITY RESPONSES");
   $("ag-bars").setAttribute("aria-label", "Antigravity " + unit + " over the last " + usageDays + " local calendar days");
@@ -614,6 +622,7 @@ function tick() {
     showAntigravity(ag, date);
   }
   change("ag-mark-title", ag ? $("provider-brand").title : "Antigravity · Waiting for first sync");
+  motion.setActive(!!(available && !codexQuiet && Array.isArray(snapshot.tasks) && snapshot.tasks.length));
   if (mode === "idle") return;
   const tasks = available && Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
   change("task-unit", codexQuiet ? "LAST SEEN" : "ACTIVE");

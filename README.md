@@ -20,6 +20,13 @@ The clock uses system time by default. **Use custom UTC offset** switches the he
 
 **Drift particles** adds a sparse layer of drifting white stars. **Spark bar glow** sweeps a highlight across the newest bar in each usage chart every 3.2 seconds. **Orbit Glow** adds a clockwise light to the outer quota ring (7 seconds per turn) and a counterclockwise light to the inner ring (10.5 seconds). A single ripple marks a change in remaining quota. Turn it off to restore the original rotating marker. All three switches are on by default and work independently of mouse parallax and sync. The effects pause with Wallpaper Engine and respect reduced motion.
 
+Four additional switches are enabled by default.
+
+- **Aurora ambient glow** moves a soft veil of light over the background. It samples the image locally and falls back to teal and amber if pixel access is unavailable.
+- **Rolling digits** slides changed digits vertically in fixed slots for counts, costs and quota percentages. A new number format appears directly.
+- **Task wave** draws a waveform beneath active Codex tasks and fades out when they stop or data goes stale.
+- **Chart charge** sends light up the latest bar when its daily usage increases. It works independently of Spark and skips initial loads and period changes.
+
 **AI usage period** selects **7 days** (default), **14 days** or **30 days**. Both platforms use the same period on each wallpaper. The chart, total, estimated cost and pricing coverage include today and the previous local calendar dates, with today on the right. Each snapshot stores all three estimates so switching periods also works offline. Hover over the chart total for lifetime usage. Older snapshots show a dash for periods that require more data until the updated helper syncs.
 
 ### Multiple monitors
