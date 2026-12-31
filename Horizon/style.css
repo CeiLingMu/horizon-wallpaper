@@ -76,10 +76,10 @@ h2{font:600 clamp(12px,.90cqw,28px)/1.2 var(--sans);letter-spacing:.07em;margin:
   45%{transform:translateY(-2px) scaleY(1.12);opacity:1}
 }
 .live:not(.ag-quiet):is([data-mode="both"],[data-mode="antigravity"]) .ag-mark{--ag-cycle:2s}
-.quota-legend{display:grid;gap:clamp(5px,.36cqw,14px);flex:1;min-width:0;max-width:13em}
+.quota-legend{display:grid;gap:clamp(5px,.36cqw,14px);flex:1;min-width:0;max-width:clamp(13em,12cqw,26em)}
 .qhead{justify-content:space-between;gap:.3cqw;letter-spacing:.02em}
-.qhead span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 clamp(10px,.7cqw,22px)/1.3 var(--sans)}
-.qhead b{font:500 clamp(16px,1.5cqw,48px)/1 var(--sans);letter-spacing:-.04em}
+.qhead span{font:500 clamp(10px,.7cqw,22px)/1.3 var(--sans)}
+.qhead b{flex:none;white-space:nowrap;font:500 clamp(16px,1.5cqw,48px)/1 var(--sans);letter-spacing:-.04em}
 .reset{font-size:clamp(8px,.59cqw,19px);color:#ffffffbf;letter-spacing:0}
 #qnote{font:400 clamp(8px,.55cqw,17px)/1.3 var(--mono);margin-top:.35em;color:#ffffffa8}
 .dock{justify-self:end;align-self:stretch;width:100%;max-width:16cqw;min-height:clamp(78px,12cqh,210px);position:relative;opacity:.67}
@@ -279,10 +279,7 @@ body[data-mode="both"] #provider-brand{font-weight:400}
   padding-left:max(clamp(16px,1.7cqw,44px),calc(var(--edge) - var(--icon-inset)));
 }
 
-/* Keep the dashboard readable below the headline on wide and panoramic displays. */
-@container overlay (min-aspect-ratio:21/10){
-  .quota-legend{max-width:clamp(13em,12cqw,26em)}
-}
+/* Keep both providers on one row on panoramic displays. */
 @container overlay (min-aspect-ratio:27/10){
   body[data-mode="both"] .dashboard{
     grid-template-columns:.98fr 1.08fr 1.3fr .76fr 1.26fr .62fr;
